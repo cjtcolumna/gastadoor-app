@@ -12,6 +12,7 @@ import 'package:gastadoor/features/loans/domain/loan_summary.dart';
 import 'package:gastadoor/features/loans/presentation/loan_detail_screen.dart';
 import 'package:gastadoor/features/loans/presentation/loan_fields.dart';
 import 'package:gastadoor/features/loans/presentation/loan_payment_sheet.dart';
+import 'package:gastadoor/features/loans/presentation/loan_side_switch.dart';
 import 'package:gastadoor/features/loans/presentation/loan_status_pill.dart';
 import 'package:gastadoor/features/loans/presentation/loans_screen.dart';
 
@@ -68,9 +69,16 @@ class FakeAccounts extends AccountsNotifier {
   ];
 }
 
-Loan loan(String id, String person, int cents, {String? accountId}) => Loan(
+Loan loan(
+  String id,
+  String person,
+  int cents, {
+  String? accountId,
+  LoanDirection direction = LoanDirection.lent,
+}) => Loan(
   id: id,
   userId: 'u',
+  direction: direction,
   person: person,
   amountCents: cents,
   lentOn: DateTime(2026, 10, 1),
@@ -161,7 +169,8 @@ void main() {
         ],
       );
 
-      expect(find.text('Owed to you'), findsOneWidget);
+      // Once on the switch, once on the total card.
+      expect(find.text('Owed to you'), findsNWidgets(2));
       expect(find.text('From 1 person'), findsOneWidget);
       expect(find.text('Mark'), findsOneWidget);
       expect(find.text('₱6,000.00 owed'), findsOneWidget);
@@ -216,6 +225,7 @@ void main() {
       await tapSave(tester);
 
       expect(fake.lent, [('Mark', 1000000, 'gotyme')]);
+      expect(fake.directions, [LoanDirection.lent]);
     });
 
     testWidgets('the account is one box; its pills open when you tap it', (
@@ -626,6 +636,308 @@ void main() {
 
       expect(find.text('Paid back in full'), findsOneWidget);
       expect(find.text('Record repayment'), findsNothing);
+    });
+  });
+
+  /// Taps the "You owe" half of the switch.
+  Future<void> showYouOwe(WidgetTester tester) async {
+    await tester.tap(
+      find.descendant(
+        of: find.byType(LoanSideSwitch),
+        matching: find.text('You owe'),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  /// A loan of ₱10,000.00 that you borrowed from Mark.
+  Loan borrowed({String? accountId}) => loan(
+    'm',
+    'Mark',
+    1000000,
+    direction: LoanDirection.borrowed,
+    accountId: accountId,
+  );
+
+  group('The "You owe" side', () {
+    final anaOwesYou = LoanWithPayments(loan('a', 'Ana', 200000), const []);
+    final youOweMark = LoanWithPayments(borrowed(), [payment('m', 400000)]);
+
+    Future<void> openBorrowForm(WidgetTester tester) async {
+      await showYouOwe(tester);
+      await tester.tap(find.byTooltip('Add borrowed money'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('the switch shows one side at a time', (tester) async {
+      await pump(tester, const LoansScreen(), loans: [anaOwesYou, youOweMark]);
+
+      expect(find.text('Ana'), findsOneWidget);
+      expect(find.text('Mark'), findsNothing);
+      expect(find.text('₱2,000.00 owed'), findsOneWidget);
+
+      await showYouOwe(tester);
+
+      expect(find.text('Ana'), findsNothing);
+      expect(find.text('Mark'), findsOneWidget);
+      expect(find.text('₱6,000.00 to pay'), findsOneWidget);
+      expect(find.text('To 1 person'), findsOneWidget);
+      expect(find.textContaining('Borrowed '), findsOneWidget);
+    });
+
+    testWidgets('with nothing borrowed it invites you to add it', (
+      tester,
+    ) async {
+      await pump(tester, const LoansScreen(), loans: [anaOwesYou]);
+      await showYouOwe(tester);
+
+      expect(find.textContaining('Borrowed money?'), findsOneWidget);
+      expect(find.text("You don't owe anyone right now"), findsOneWidget);
+
+      await tester.tap(find.text('I borrowed money'));
+      await tester.pumpAndSettle();
+      expect(find.text('Who did you borrow from?'), findsOneWidget);
+    });
+
+    testWidgets('borrowing puts the money into the account you pick', (
+      tester,
+    ) async {
+      await pump(tester, const LoansScreen());
+      await openBorrowForm(tester);
+
+      expect(find.text('Who did you borrow from?'), findsOneWidget);
+      expect(find.text('Put it in an account'), findsOneWidget);
+      expect(find.text('Date borrowed'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Borrow'), findsOneWidget);
+
+      await tester.enterText(personField, 'Mark');
+      await tester.enterText(amountField, '1,000');
+      await tester.pumpAndSettle();
+      // The money comes in, so the balance goes up.
+      expect(find.text('GoTyme: ₱5,000.00 → ₱6,000.00'), findsOneWidget);
+      expect(
+        find.widgetWithText(FilledButton, 'Borrow ₱1,000.00 from Mark'),
+        findsOneWidget,
+      );
+      await tapSave(tester);
+
+      expect(fake.lent, [('Mark', 100000, 'gotyme')]);
+      expect(fake.directions, [LoanDirection.borrowed]);
+    });
+
+    testWidgets('borrowing can leave every account alone', (tester) async {
+      await pump(tester, const LoansScreen());
+      await openBorrowForm(tester);
+
+      await tester.enterText(personField, 'Mark');
+      await tester.enterText(amountField, '1000');
+      await tester.tap(find.byType(Switch));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('you still owe it'), findsOneWidget);
+      await tapSave(tester);
+
+      expect(fake.lent, [('Mark', 100000, null)]);
+      expect(fake.directions, [LoanDirection.borrowed]);
+    });
+
+    testWidgets('borrowing more than an account has is not a warning', (
+      tester,
+    ) async {
+      await pump(tester, const LoansScreen());
+      await openBorrowForm(tester);
+
+      await tester.enterText(amountField, '10,000');
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('more than GoTyme has'), findsNothing);
+      expect(find.text('GoTyme: ₱5,000.00 → ₱15,000.00'), findsOneWidget);
+    });
+
+    testWidgets('name chips only show people from this side', (tester) async {
+      await pump(tester, const LoansScreen(), loans: [anaOwesYou, youOweMark]);
+      await openBorrowForm(tester);
+
+      expect(find.widgetWithText(ActionChip, 'Mark'), findsOneWidget);
+      expect(find.widgetWithText(ActionChip, 'Ana'), findsNothing);
+    });
+  });
+
+  group('Paying what you borrowed', () {
+    LoanWithPayments youOwe({String? accountId}) => LoanWithPayments(
+      borrowed(accountId: accountId),
+      [payment('m', 400000)],
+    );
+
+    testWidgets('the form says you are paying, and the balance goes down', (
+      tester,
+    ) async {
+      await pump(tester, Scaffold(body: LoanPaymentSheet(loan: youOwe())));
+
+      expect(find.text('Record payment'), findsOneWidget);
+      expect(find.text('You still owe Mark ₱6,000.00'), findsOneWidget);
+      expect(find.text('Pay from an account'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Save payment'), findsOneWidget);
+
+      await tester.enterText(amountField, '1,000');
+      await tester.pumpAndSettle();
+      expect(find.text('GoTyme: ₱5,000.00 → ₱4,000.00'), findsOneWidget);
+      expect(
+        find.widgetWithText(FilledButton, 'Pay ₱1,000.00 to Mark'),
+        findsOneWidget,
+      );
+      await tapSave(tester);
+
+      expect(fake.repaid, [('m', 100000, 'gotyme')]);
+    });
+
+    testWidgets('warns when the payment is more than the account has', (
+      tester,
+    ) async {
+      await pump(tester, Scaffold(body: LoanPaymentSheet(loan: youOwe())));
+
+      await tester.enterText(amountField, '5,500');
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('more than GoTyme has (₱5,000.00)'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('If you paid it before you started tracking'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('you cannot pay more than you owe', (tester) async {
+      await pump(tester, Scaffold(body: LoanPaymentSheet(loan: youOwe())));
+
+      await tester.enterText(amountField, '6,000.01');
+      await tapSave(tester);
+
+      expect(
+        find.textContaining('more than what is still owed (₱6,000.00)'),
+        findsOneWidget,
+      );
+      expect(fake.repaid, isEmpty);
+    });
+
+    testWidgets('starts on the account the borrowed money went into', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        Scaffold(
+          body: LoanPaymentSheet(loan: youOwe(accountId: 'cash')),
+        ),
+      );
+
+      await tester.enterText(amountField, '50');
+      await tapSave(tester);
+
+      expect(fake.repaid, [('m', 5000, 'cash')]);
+    });
+  });
+
+  group("A borrowed loan's page", () {
+    Future<void> pumpPage(WidgetTester tester, LoanWithPayments loan) =>
+        pump(tester, const LoanDetailScreen(loanId: 'm'), loans: [loan]);
+
+    testWidgets('talks about what you owe and where the money went', (
+      tester,
+    ) async {
+      await pumpPage(
+        tester,
+        LoanWithPayments(borrowed(accountId: 'gotyme'), [
+          payment('m', 400000, accountId: 'cash'),
+        ]),
+      );
+
+      expect(find.text('You still owe'), findsOneWidget);
+      expect(find.text('₱4,000.00 paid of ₱10,000.00'), findsOneWidget);
+      expect(find.textContaining('Borrowed '), findsOneWidget);
+      expect(find.text('Added to GoTyme'), findsOneWidget);
+      expect(find.textContaining('Paid from Cash'), findsOneWidget);
+      expect(find.text('Payments'), findsOneWidget);
+      expect(find.text('Record payment'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Delete payment'));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete this payment?'), findsOneWidget);
+      expect(
+        find.textContaining('You will owe ₱4,000.00 again.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('says so when nothing is paid yet', (tester) async {
+      await pumpPage(tester, LoanWithPayments(borrowed(), const []));
+      expect(find.text("You haven't paid anything yet."), findsOneWidget);
+    });
+
+    testWidgets('once settled it says paid off', (tester) async {
+      await pumpPage(
+        tester,
+        LoanWithPayments(borrowed(), [payment('m', 1000000)]),
+      );
+
+      expect(find.text('Paid off'), findsOneWidget);
+      expect(find.text('Record payment'), findsNothing);
+    });
+
+    testWidgets('editing it keeps the borrowing words', (tester) async {
+      await pumpPage(tester, LoanWithPayments(borrowed(), const []));
+
+      await tester.tap(find.byTooltip('Edit loan'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Who did you borrow from?'), findsOneWidget);
+      expect(find.text('Amount borrowed'), findsOneWidget);
+    });
+  });
+
+  group('Borrowing on a 320x568 phone with text twice as big', () {
+    final big = LoanWithPayments(
+      loan(
+        'm',
+        'Alexandra Montgomery',
+        987654321,
+        direction: LoanDirection.borrowed,
+        accountId: 'gotyme',
+      ),
+      [payment('m', 12345678, accountId: 'cash')],
+    );
+
+    /// Flutter fails a test on any overflow, so these only have to open.
+    Future<void> pumpSmall(WidgetTester tester, Widget home) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pump(tester, home, loans: [big]);
+      tester.view.physicalSize = const Size(320, 568);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('the switch, the list and the form fit', (tester) async {
+      await pumpSmall(tester, const LoansScreen());
+      await showYouOwe(tester);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.byTooltip('Add borrowed money'));
+      await tester.pumpAndSettle();
+      await tester.enterText(amountField, '10,000');
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets("the loan's page fits", (tester) async {
+      await pumpSmall(tester, const LoanDetailScreen(loanId: 'm'));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the payment form fits', (tester) async {
+      await pumpSmall(tester, Scaffold(body: LoanPaymentSheet(loan: big)));
+      await tester.enterText(amountField, '5,500');
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
     });
   });
 }

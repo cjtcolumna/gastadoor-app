@@ -48,7 +48,7 @@ class LoansHomeSection extends ConsumerWidget {
         else if (!loans.hasValue)
           const SkeletonListCard(rows: 1)
         else if (items.isEmpty)
-          const NoLoansCard()
+          const NoLoansCard(direction: LoanDirection.lent)
         else
           _OwedToYouCard(items: items),
       ],

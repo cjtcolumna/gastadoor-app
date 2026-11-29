@@ -157,9 +157,9 @@ class DueShortcuts extends StatelessWidget {
   }
 }
 
-/// People you have lent to before, as chips: tap one to fill in the name.
-class RecentBorrowers extends StatelessWidget {
-  const RecentBorrowers({super.key, required this.names, required this.onPick});
+/// People from your earlier loans, as chips: tap one to fill in the name.
+class RecentPeople extends StatelessWidget {
+  const RecentPeople({super.key, required this.names, required this.onPick});
 
   final List<String> names;
   final ValueChanged<String>? onPick;
@@ -208,6 +208,8 @@ class AccountChoice extends ConsumerStatefulWidget {
     required this.onAccountPicked,
     this.amountCents,
     this.moneyLeaves = true,
+    this.overdrawnHint =
+        'If this happened before you started tracking, turn the switch off.',
     this.enabled = true,
   });
 
@@ -224,9 +226,13 @@ class AccountChoice extends ConsumerStatefulWidget {
   /// The amount typed so far (null or 0 while empty), for the balance preview.
   final int? amountCents;
 
-  /// True when the money leaves the account (a loan); false when it goes in
-  /// (a repayment).
+  /// True when the money leaves the account (lending, or paying what you
+  /// borrowed); false when it goes in (borrowing, or being paid back).
   final bool moneyLeaves;
+
+  /// What to suggest when the amount is more than the account has. Only used
+  /// when [moneyLeaves] is true.
+  final String overdrawnHint;
   final bool enabled;
 
   @override
@@ -330,8 +336,8 @@ class _AccountChoiceState extends ConsumerState<AccountChoice> {
     final after = w.moneyLeaves ? balance - amount : balance + amount;
     if (w.moneyLeaves && after < 0) {
       return Text(
-        "That's more than $name has (${Money.format(balance)}). If you lent "
-        'it before you started tracking, turn the switch off.',
+        "That's more than $name has (${Money.format(balance)}). "
+        '${w.overdrawnHint}',
         style: theme.textTheme.bodySmall?.copyWith(
           color: context.appColors.expense,
         ),
@@ -375,35 +381,44 @@ class _AccountBox extends StatelessWidget {
         alignment: Alignment.centerLeft,
         padding: const EdgeInsets.symmetric(horizontal: 14),
       ),
-      child: Row(
-        children: [
-          if (account != null) ...[
-            AccountAvatar(account: account!, size: 24),
-            const SizedBox(width: 10),
-          ],
-          Expanded(
-            child: Text(
-              name ?? 'Choose an account',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          if (cents != null) ...[
-            const SizedBox(width: 8),
-            Text(
-              Money.format(cents),
-              maxLines: 1,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: cents < 0 ? context.appColors.expense : grey,
+      child: LayoutBuilder(
+        builder: (context, row) => Row(
+          children: [
+            if (account != null) ...[
+              AccountAvatar(account: account!, size: 24),
+              const SizedBox(width: 10),
+            ],
+            Expanded(
+              child: Text(
+                name ?? 'Choose an account',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
             ),
+            if (cents != null) ...[
+              const SizedBox(width: 8),
+              // A big balance shrinks instead of pushing off the screen.
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: row.maxWidth * 0.5),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    Money.format(cents),
+                    maxLines: 1,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: cents < 0 ? context.appColors.expense : grey,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(width: 4),
+            Icon(
+              open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+              color: grey,
+            ),
           ],
-          const SizedBox(width: 4),
-          Icon(
-            open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
-            color: grey,
-          ),
-        ],
+        ),
       ),
     );
   }
