@@ -14,9 +14,12 @@ void main() {
 
       expect(find.text('GastaDoor'), findsOneWidget);
       expect(find.text('Net worth'), findsOneWidget);
-      // Net worth, income and spent this month, and the spending
-      // chart's total are all zero.
-      expect(find.text('₱0.00'), findsNWidgets(4));
+      // Net worth starts hidden behind dots.
+      expect(find.text('₱ ••••••'), findsOneWidget);
+      expect(find.byTooltip('Show amounts'), findsOneWidget);
+      // Income and spent this month, and the spending chart's total are all
+      // zero.
+      expect(find.text('₱0.00'), findsNWidgets(3));
       expect(find.textContaining('Income ·'), findsOneWidget);
       expect(find.textContaining('Spent ·'), findsOneWidget);
       // No limits yet, so Home invites you to set one. It sits below

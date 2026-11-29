@@ -1,14 +1,19 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gastadoor/core/supabase/supabase_providers.dart';
 import 'package:gastadoor/core/theme/app_theme.dart';
 import 'package:gastadoor/features/accounts/data/accounts_provider.dart';
 import 'package:gastadoor/features/accounts/domain/account.dart';
+import 'package:gastadoor/features/home/data/net_worth_shown_provider.dart';
 import 'package:gastadoor/features/home/presentation/net_worth_card.dart';
 import 'package:gastadoor/features/loans/data/loans_provider.dart';
 import 'package:gastadoor/features/loans/domain/loan.dart';
 import 'package:gastadoor/features/loans/domain/loan_summary.dart';
 import 'package:go_router/go_router.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show User;
 
 const gotyme = Account(
   id: 'gotyme',
@@ -92,12 +97,15 @@ void main() {
   // GoTyme ₱5,000.00 + Cash ₱100.00 = ₱5,100.00 in accounts.
   const balances = {'gotyme': 500000, 'cash': 10000};
 
+  /// Shows the card. Amounts start hidden, so unless [reveal] is false the eye
+  /// is tapped to show them.
   Future<void> pumpCard(
     WidgetTester tester, {
     List<LoanWithPayments> loans = const [],
     Map<String, int> accountBalances = balances,
     List<Account> accounts = const [gotyme, cash],
     double width = 390,
+    bool reveal = true,
   }) async {
     tester.view.physicalSize = Size(width, 800);
     tester.view.devicePixelRatio = 1;
@@ -128,6 +136,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    if (reveal) {
+      await tester.tap(find.byTooltip('Show amounts'));
+      await tester.pumpAndSettle();
+    }
   }
 
   group('nobody owes you', () {
@@ -400,23 +412,174 @@ void main() {
       expect(sideShown(tester), LoanDirection.lent);
     });
 
-    testWidgets('three columns fit a 320px phone with text twice as big', (
+    for (final reveal in [false, true]) {
+      testWidgets('three columns fit a 320px phone with text twice as big, '
+          '${reveal ? 'shown' : 'hidden'}', (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final past = DateTime(2020, 1, 1);
+        await pumpCard(
+          tester,
+          width: 320,
+          reveal: reveal,
+          accountBalances: {'gotyme': 987654321, 'cash': 123456789},
+          loans: [
+            owed('a', 'Ana', 555555555, dueOn: past),
+            borrowed('b', 'Mark', 999999999, dueOn: past),
+          ],
+        );
+        expect(tester.takeException(), isNull);
+        expect(find.text('You owe'), findsOneWidget);
+      });
+    }
+  });
+
+  group('hiding the amounts', () {
+    /// A peso sign followed by a digit: a real amount. The mask has dots.
+    final anyAmount = find.textContaining(RegExp(r'₱\d'));
+    final bothSides = [
+      owed('a', 'Ana', 100000, dueOn: DateTime(2020, 1, 1)),
+      borrowed('b', 'Mark', 30000),
+    ];
+
+    testWidgets('they start hidden, with the eye crossed out', (tester) async {
+      await pumpCard(tester, loans: bothSides, reveal: false);
+
+      expect(anyAmount, findsNothing);
+      expect(find.text('₱ ••••••'), findsOneWidget); // net worth
+      expect(find.text('₱ ••••'), findsNWidgets(3)); // the three columns
+      expect(find.byIcon(Icons.visibility_off_rounded), findsOneWidget);
+      // Everything that isn't an amount stays.
+      expect(find.text('Net worth'), findsOneWidget);
+      expect(find.text('Accounts'), findsOneWidget);
+      expect(find.text('Owed to you'), findsOneWidget);
+      expect(find.text('You owe'), findsOneWidget);
+      expect(find.text('1 overdue'), findsOneWidget);
+    });
+
+    testWidgets('they start hidden with no loans too', (tester) async {
+      await pumpCard(tester, reveal: false);
+
+      expect(anyAmount, findsNothing);
+      expect(find.text('₱ ••••••'), findsOneWidget);
+      expect(find.text('Across 2 accounts'), findsOneWidget);
+    });
+
+    testWidgets('one tap on the eye shows them, another hides them', (
       tester,
     ) async {
-      tester.platformDispatcher.textScaleFactorTestValue = 2;
-      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-      final past = DateTime(2020, 1, 1);
+      await pumpCard(tester, loans: bothSides, reveal: false);
+
+      await tester.tap(find.byTooltip('Show amounts'));
+      await tester.pumpAndSettle();
+      expect(anyAmount, findsNWidgets(4));
+      expect(find.byIcon(Icons.visibility_rounded), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Hide amounts'));
+      await tester.pumpAndSettle();
+      expect(anyAmount, findsNothing);
+      expect(find.byIcon(Icons.visibility_off_rounded), findsOneWidget);
+    });
+
+    testWidgets('the mask hides the minus sign and the size', (tester) async {
       await pumpCard(
         tester,
-        width: 320,
-        accountBalances: {'gotyme': 987654321, 'cash': 123456789},
-        loans: [
-          owed('a', 'Ana', 555555555, dueOn: past),
-          borrowed('b', 'Mark', 999999999, dueOn: past),
-        ],
+        reveal: false,
+        loans: [borrowed('a', 'Bank', 999999999)], // far below zero
       );
-      expect(tester.takeException(), isNull);
-      expect(find.text('You owe'), findsOneWidget);
+
+      // The very same dots as for a small amount.
+      expect(find.text('₱ ••••••'), findsOneWidget);
+      expect(find.textContaining('-'), findsNothing);
+    });
+
+    testWidgets('a screen reader is told the amount is hidden', (tester) async {
+      await pumpCard(tester, reveal: false);
+
+      final total = tester.widget<Text>(find.text('₱ ••••••'));
+      expect(total.semanticsLabel, 'Amount hidden');
+    });
+
+    testWidgets('the card is the same height hidden or shown', (tester) async {
+      await pumpCard(tester, loans: bothSides, reveal: false);
+      double height() => tester.getSize(find.byType(NetWorthCard)).height;
+      final hidden = height();
+
+      await tester.tap(find.byTooltip('Show amounts'));
+      await tester.pumpAndSettle();
+
+      expect(height(), closeTo(hidden, 0.5));
+    });
+
+    testWidgets('the eye is big enough to tap', (tester) async {
+      await pumpCard(tester, reveal: false);
+
+      final size = tester.getSize(find.byType(IconButton));
+      expect(size.width, greaterThanOrEqualTo(44));
+      expect(size.height, greaterThanOrEqualTo(44));
+    });
+
+    testWidgets('a hidden loan column still opens Loans', (tester) async {
+      await pumpCard(tester, loans: bothSides, reveal: false);
+
+      await tester.tap(find.text('You owe'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Loans page'), findsOneWidget);
+    });
+
+    testWidgets('shown stays shown after leaving the card and coming back', (
+      tester,
+    ) async {
+      await pumpCard(tester, loans: bothSides);
+
+      // Going to Loans removes the card; coming back builds a new one.
+      await tester.tap(find.text('You owe'));
+      await tester.pumpAndSettle();
+      expect(find.byType(NetWorthCard), findsNothing);
+      GoRouter.of(tester.element(find.text('Loans page'))).go('/');
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip('Hide amounts'), findsOneWidget);
+      expect(anyAmount, findsNWidgets(4));
+    });
+
+    test('signing out or switching user hides them again', () async {
+      User user(String id) => User(
+        id: id,
+        appMetadata: const {},
+        userMetadata: const {},
+        aud: 'authenticated',
+        createdAt: '2026-01-01',
+      );
+      final users = StreamController<User?>();
+      addTearDown(users.close);
+      final container = ProviderContainer.test(
+        overrides: [currentUserProvider.overrideWith((ref) => users.stream)],
+      );
+      // Like a screen that is watching.
+      container.listen(netWorthShownProvider, (_, _) {});
+      bool shown() => container.read(netWorthShownProvider);
+      Future<void> signIn(User? who) async {
+        users.add(who);
+        await pumpEventQueue();
+      }
+
+      await signIn(user('first'));
+      expect(shown(), isFalse);
+      container.read(netWorthShownProvider.notifier).toggle();
+
+      // The same person again (a refreshed sign-in) changes nothing.
+      await signIn(user('first'));
+      expect(shown(), isTrue);
+
+      await signIn(null);
+      expect(shown(), isFalse);
+
+      await signIn(user('first'));
+      container.read(netWorthShownProvider.notifier).toggle();
+      await signIn(user('second'));
+      expect(shown(), isFalse);
     });
   });
 

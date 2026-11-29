@@ -10,6 +10,12 @@ import '../../loans/data/loans_provider.dart';
 import '../../loans/domain/loan.dart';
 import '../../loans/domain/loan_summary.dart';
 import '../../loans/presentation/loan_words.dart';
+import '../data/net_worth_shown_provider.dart';
+
+/// What is shown in place of an amount while the card is hidden. Always the
+/// same length, so it gives no hint of how big the amount is.
+const _totalMask = '₱ ••••••';
+const _partMask = '₱ ••••';
 
 /// The green card at the top of Home.
 ///
@@ -18,6 +24,8 @@ import '../../loans/presentation/loan_words.dart';
 /// borrowing doesn't look like gaining it. While money is owed either way, a
 /// slim strip shows the parts. Otherwise the card is just the total and how
 /// many accounts it is across.
+///
+/// The amounts start hidden. The eye at the top right shows and hides them.
 class NetWorthCard extends ConsumerWidget {
   const NetWorthCard({super.key});
 
@@ -35,7 +43,8 @@ class NetWorthCard extends ConsumerWidget {
     const onCard = Colors.white;
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+      // Less room at the top and right: the eye button brings its own.
+      padding: const EdgeInsets.fromLTRB(20, 8, 8, 16),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
         gradient: const LinearGradient(
@@ -47,39 +56,100 @@ class NetWorthCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Net worth',
-            style: theme.textTheme.titleSmall?.copyWith(
-              color: onCard.withValues(alpha: 0.8),
+          const _Header(),
+          Padding(
+            // Everything under the header lines up 20 from both edges.
+            padding: const EdgeInsets.only(right: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _FitToWidth(
+                  child: _CardAmount(
+                    cents: inAccounts + owedToYou - youOwe,
+                    mask: _totalMask,
+                    style: theme.textTheme.displaySmall?.copyWith(
+                      color: onCard,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -1,
+                    ),
+                  ),
+                ),
+                if (owedToYou == 0 && youOwe == 0) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    'Across ${accounts.length} '
+                    '${accounts.length == 1 ? 'account' : 'accounts'}',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: onCard.withValues(alpha: 0.8),
+                    ),
+                  ),
+                ] else ...[
+                  const SizedBox(height: 12),
+                  _Breakdown(inAccounts: inAccounts, loans: loans),
+                ],
+              ],
             ),
           ),
-          const SizedBox(height: 4),
-          _FitToWidth(
-            child: Text(
-              Money.format(inAccounts + owedToYou - youOwe),
-              maxLines: 1,
-              style: theme.textTheme.displaySmall?.copyWith(
-                color: onCard,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -1,
-              ),
-            ),
-          ),
-          if (owedToYou == 0 && youOwe == 0) ...[
-            const SizedBox(height: 4),
-            Text(
-              'Across ${accounts.length} '
-              '${accounts.length == 1 ? 'account' : 'accounts'}',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: onCard.withValues(alpha: 0.8),
-              ),
-            ),
-          ] else ...[
-            const SizedBox(height: 12),
-            _Breakdown(inAccounts: inAccounts, loans: loans),
-          ],
         ],
       ),
+    );
+  }
+}
+
+/// "Net worth", with the eye that shows or hides the card's amounts.
+class _Header extends ConsumerWidget {
+  const _Header();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final shown = ref.watch(netWorthShownProvider);
+    const onCard = Colors.white;
+
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            'Net worth',
+            style: Theme.of(context).textTheme.titleSmall
+                ?.copyWith(color: onCard.withValues(alpha: 0.8)),
+          ),
+        ),
+        IconButton(
+          tooltip: shown ? 'Hide amounts' : 'Show amounts',
+          // The icon shows how things are now: crossed out while hidden.
+          icon: Icon(
+            shown ? Icons.visibility_rounded : Icons.visibility_off_rounded,
+            size: 20,
+          ),
+          color: onCard.withValues(alpha: 0.9),
+          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+          onPressed: () => ref.read(netWorthShownProvider.notifier).toggle(),
+        ),
+      ],
+    );
+  }
+}
+
+/// One amount on the green card, or its mask while hidden. Every amount on
+/// the card goes through here, so hiding can't miss one.
+class _CardAmount extends ConsumerWidget {
+  const _CardAmount({required this.cents, required this.mask, this.style});
+
+  final int cents;
+  final String mask;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final shown = ref.watch(netWorthShownProvider);
+
+    return Text(
+      shown ? Money.format(cents) : mask,
+      // What a screen reader says, instead of reading out the dots.
+      semanticsLabel: shown ? null : 'Amount hidden',
+      maxLines: 1,
+      softWrap: false,
+      style: style,
     );
   }
 }
@@ -203,9 +273,9 @@ class _StripColumn extends StatelessWidget {
             ),
             const SizedBox(height: 2),
             _FitToWidth(
-              child: Text(
-                Money.format(cents),
-                maxLines: 1,
+              child: _CardAmount(
+                cents: cents,
+                mask: _partMask,
                 style: theme.textTheme.titleSmall?.copyWith(
                   color: onCard,
                   fontWeight: FontWeight.w700,
