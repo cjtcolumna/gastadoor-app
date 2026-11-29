@@ -15,8 +15,8 @@ import '../../loans/presentation/loan_words.dart';
 ///
 /// Net worth is what is in your accounts, plus what people still owe you,
 /// minus what you still owe. So lending money doesn't look like losing it, and
-/// borrowing doesn't look like gaining it. While money is owed either way,
-/// small chips show the parts. Otherwise the card is just the total and how
+/// borrowing doesn't look like gaining it. While money is owed either way, a
+/// slim strip shows the parts. Otherwise the card is just the total and how
 /// many accounts it is across.
 class NetWorthCard extends ConsumerWidget {
   const NetWorthCard({super.key});
@@ -32,13 +32,10 @@ class NetWorthCard extends ConsumerWidget {
     final inAccounts = netWorthCents(accounts, balances);
     final owedToYou = totalRemainingCents(loans, LoanDirection.lent);
     final youOwe = totalRemainingCents(loans, LoanDirection.borrowed);
-    final accountsWord =
-        '${accounts.length} '
-        '${accounts.length == 1 ? 'account' : 'accounts'}';
     const onCard = Colors.white;
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(24, 22, 24, 24),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
         gradient: const LinearGradient(
@@ -56,12 +53,11 @@ class NetWorthCard extends ConsumerWidget {
               color: onCard.withValues(alpha: 0.8),
             ),
           ),
-          const SizedBox(height: 6),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
+          const SizedBox(height: 4),
+          _FitToWidth(
             child: Text(
               Money.format(inAccounts + owedToYou - youOwe),
+              maxLines: 1,
               style: theme.textTheme.displaySmall?.copyWith(
                 color: onCard,
                 fontWeight: FontWeight.w700,
@@ -69,21 +65,18 @@ class NetWorthCard extends ConsumerWidget {
               ),
             ),
           ),
-          const SizedBox(height: 4),
-          if (owedToYou == 0 && youOwe == 0)
+          if (owedToYou == 0 && youOwe == 0) ...[
+            const SizedBox(height: 4),
             Text(
-              'Across $accountsWord',
+              'Across ${accounts.length} '
+              '${accounts.length == 1 ? 'account' : 'accounts'}',
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: onCard.withValues(alpha: 0.8),
               ),
-            )
-          else ...[
-            const SizedBox(height: 10),
-            _Breakdown(
-              accountsLabel: 'In $accountsWord',
-              inAccounts: inAccounts,
-              loans: loans,
             ),
+          ] else ...[
+            const SizedBox(height: 12),
+            _Breakdown(inAccounts: inAccounts, loans: loans),
           ],
         ],
       ),
@@ -91,16 +84,29 @@ class NetWorthCard extends ConsumerWidget {
   }
 }
 
-/// The parts of net worth, as chips: what is in the accounts, and a chip for
-/// each side (owed to you, you owe) that still has money to be paid.
-class _Breakdown extends ConsumerWidget {
-  const _Breakdown({
-    required this.accountsLabel,
-    required this.inAccounts,
-    required this.loans,
-  });
+/// Shrinks [child] when it is wider than the space it has, so a long amount
+/// or label is never cut off.
+class _FitToWidth extends StatelessWidget {
+  const _FitToWidth({required this.child});
 
-  final String accountsLabel;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: child,
+    );
+  }
+}
+
+/// The parts of net worth in one slim, see-through strip: what is in the
+/// accounts, then a column for each side (owed to you, you owe) that still has
+/// money to be paid.
+class _Breakdown extends ConsumerWidget {
+  const _Breakdown({required this.inAccounts, required this.loans});
+
   final int inAccounts;
   final List<LoanWithPayments> loans;
 
@@ -112,11 +118,11 @@ class _Breakdown extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final accountsChip = _HeroChip(label: accountsLabel, cents: inAccounts);
-    final loanChips = [
+    final columns = [
+      _StripColumn(label: 'Accounts', cents: inAccounts),
       for (final side in LoanDirection.values)
         if (totalRemainingCents(loans, side) > 0)
-          _HeroChip(
+          _StripColumn(
             label: side.label,
             cents: totalRemainingCents(loans, side),
             overdue: overdueCount(loans, side),
@@ -124,48 +130,37 @@ class _Breakdown extends ConsumerWidget {
           ),
     ];
 
-    // One loan chip fits next to the accounts chip. Three in a row won't fit
-    // a phone, so with two, the accounts chip gets a row of its own.
-    if (loanChips.length == 1) {
-      return _ChipPair(accountsChip, loanChips.single);
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        accountsChip,
-        const SizedBox(height: 10),
-        _ChipPair(loanChips.first, loanChips.last),
-      ],
-    );
-  }
-}
-
-/// Two chips side by side, both as tall as the taller one.
-class _ChipPair extends StatelessWidget {
-  const _ChipPair(this.left, this.right);
-
-  final Widget left;
-  final Widget right;
-
-  @override
-  Widget build(BuildContext context) {
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(child: left),
-          const SizedBox(width: 10),
-          Expanded(child: right),
-        ],
+    return Material(
+      color: Colors.white.withValues(alpha: 0.16),
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      // The lines and tap areas are as tall as the tallest column.
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (i, column) in columns.indexed) ...[
+              if (i > 0)
+                VerticalDivider(
+                  width: 1,
+                  thickness: 1,
+                  indent: 10,
+                  endIndent: 10,
+                  color: Colors.white.withValues(alpha: 0.28),
+                ),
+              Expanded(child: column),
+            ],
+          ],
+        ),
       ),
     );
   }
 }
 
-/// A small, see-through box on the green card: a label and an amount.
-/// With [onTap] it also shows an arrow and can be pressed.
-class _HeroChip extends StatelessWidget {
-  const _HeroChip({
+/// One part of the strip: a label and an amount. With [onTap] it also shows an
+/// arrow and can be pressed.
+class _StripColumn extends StatelessWidget {
+  const _StripColumn({
     required this.label,
     required this.cents,
     this.overdue = 0,
@@ -185,63 +180,57 @@ class _HeroChip extends StatelessWidget {
     const onCard = Colors.white;
     final soft = onCard.withValues(alpha: 0.85);
 
-    return Material(
-      color: onCard.withValues(alpha: 0.16),
-      borderRadius: BorderRadius.circular(16),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _FitToWidth(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Expanded(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelMedium?.copyWith(color: soft),
-                    ),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    style: theme.textTheme.labelMedium?.copyWith(color: soft),
                   ),
                   if (onTap != null)
-                    Icon(Icons.chevron_right_rounded, size: 16, color: soft),
+                    Icon(Icons.chevron_right_rounded, size: 14, color: soft),
                 ],
               ),
+            ),
+            const SizedBox(height: 2),
+            _FitToWidth(
+              child: Text(
+                Money.format(cents),
+                maxLines: 1,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: onCard,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            if (overdue > 0) ...[
               const SizedBox(height: 2),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
+              _FitToWidth(
                 child: Text(
-                  Money.format(cents),
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    color: onCard,
+                  '$overdue overdue',
+                  maxLines: 1,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    // A light amber, readable on the dark green.
+                    color: Color.lerp(
+                      context.appColors.warning,
+                      Colors.white,
+                      0.5,
+                    ),
                     fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
-              if (overdue > 0)
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Text(
-                    '$overdue overdue',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      // A light amber, readable on the dark green.
-                      color: Color.lerp(
-                        context.appColors.warning,
-                        Colors.white,
-                        0.5,
-                      ),
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
             ],
-          ),
+          ],
         ),
       ),
     );

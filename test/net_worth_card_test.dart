@@ -139,7 +139,7 @@ void main() {
       expect(find.text('₱5,100.00'), findsOneWidget);
       expect(find.text('Across 2 accounts'), findsOneWidget);
       expect(find.text('Owed to you'), findsNothing);
-      expect(find.text('In 2 accounts'), findsNothing);
+      expect(find.text('Accounts'), findsNothing);
     });
 
     testWidgets('loans that are all paid back count as nothing owed', (
@@ -165,11 +165,11 @@ void main() {
       );
       // ₱5,100.00 in accounts + ₱1,250.00 owed.
       expect(find.text('₱6,350.00'), findsOneWidget);
-      expect(find.text('In 2 accounts'), findsOneWidget);
+      expect(find.text('Accounts'), findsOneWidget);
       expect(find.text('₱5,100.00'), findsOneWidget);
       expect(find.text('Owed to you'), findsOneWidget);
       expect(find.text('₱1,250.00'), findsOneWidget);
-      // The chips replace the "Across 2 accounts" line.
+      // The strip replaces the "Across 2 accounts" line.
       expect(find.text('Across 2 accounts'), findsNothing);
     });
 
@@ -208,19 +208,6 @@ void main() {
       expect(find.text('₱600.00'), findsOneWidget);
     });
 
-    testWidgets('a single account says "account", not "accounts"', (
-      tester,
-    ) async {
-      await pumpCard(
-        tester,
-        accounts: const [gotyme],
-        accountBalances: {'gotyme': 100000},
-        loans: [owed('a', 'Mark', 50000)],
-      );
-      expect(find.text('In 1 account'), findsOneWidget);
-      expect(find.text('₱1,500.00'), findsOneWidget); // 1,000 + 500 owed
-    });
-
     testWidgets('with nobody owing you, one account says "Across 1 account"', (
       tester,
     ) async {
@@ -239,9 +226,9 @@ void main() {
       expect(find.text('Loans page'), findsOneWidget);
     });
 
-    testWidgets('the "In accounts" chip is not a button', (tester) async {
+    testWidgets('the "Accounts" column is not a button', (tester) async {
       await pumpCard(tester, loans: [owed('a', 'Mark', 100000)]);
-      await tester.tap(find.text('In 2 accounts'));
+      await tester.tap(find.text('Accounts'));
       await tester.pumpAndSettle();
       expect(find.text('Loans page'), findsNothing);
       expect(find.text('Net worth'), findsOneWidget);
@@ -282,7 +269,7 @@ void main() {
       );
       // ₱5,100.00 in accounts - ₱750.00 you owe.
       expect(find.text('₱4,350.00'), findsOneWidget);
-      expect(find.text('In 2 accounts'), findsOneWidget);
+      expect(find.text('Accounts'), findsOneWidget);
       expect(find.text('₱5,100.00'), findsOneWidget);
       expect(find.text('You owe'), findsOneWidget);
       expect(find.text('₱750.00'), findsOneWidget);
@@ -325,7 +312,7 @@ void main() {
       expect(find.text('-₱4,000.00'), findsOneWidget);
     });
 
-    testWidgets('with both sides, accounts sit above the two loan chips', (
+    testWidgets('with both sides, the three parts sit side by side', (
       tester,
     ) async {
       await pumpCard(
@@ -337,12 +324,31 @@ void main() {
       expect(find.text('₱1,000.00'), findsOneWidget);
       expect(find.text('₱300.00'), findsOneWidget);
 
-      double top(String text) => tester.getTopLeft(find.text(text)).dy;
-      expect(top('In 2 accounts'), lessThan(top('Owed to you')));
-      expect(top('Owed to you'), top('You owe'));
+      Offset at(String text) => tester.getTopLeft(find.text(text));
+      // One row...
+      expect(at('Owed to you').dy, closeTo(at('Accounts').dy, 0.5));
+      expect(at('You owe').dy, closeTo(at('Accounts').dy, 0.5));
+      // ...in this order, left to right.
+      expect(at('Accounts').dx, lessThan(at('Owed to you').dx));
+      expect(at('Owed to you').dx, lessThan(at('You owe').dx));
     });
 
-    testWidgets('a side that is all paid back has no chip', (tester) async {
+    testWidgets('even with everything showing, the card stays short', (
+      tester,
+    ) async {
+      final past = DateTime(2020, 1, 1);
+      await pumpCard(
+        tester,
+        loans: [
+          owed('a', 'Ana', 100000, dueOn: past),
+          borrowed('b', 'Mark', 30000, dueOn: past),
+        ],
+      );
+      // With the boxes stacked, it was well over this.
+      expect(tester.getSize(find.byType(NetWorthCard)).height, lessThan(210));
+    });
+
+    testWidgets('a side that is all paid back has no column', (tester) async {
       await pumpCard(
         tester,
         loans: [
@@ -354,7 +360,9 @@ void main() {
       expect(find.text('Owed to you'), findsNothing);
     });
 
-    testWidgets('each chip counts only its own overdue loans', (tester) async {
+    testWidgets('each column counts only its own overdue loans', (
+      tester,
+    ) async {
       final past = DateTime(2020, 1, 1);
       await pumpCard(
         tester,
@@ -392,7 +400,7 @@ void main() {
       expect(sideShown(tester), LoanDirection.lent);
     });
 
-    testWidgets('three chips fit a 320px phone with text twice as big', (
+    testWidgets('three columns fit a 320px phone with text twice as big', (
       tester,
     ) async {
       tester.platformDispatcher.textScaleFactorTestValue = 2;
@@ -413,7 +421,7 @@ void main() {
   });
 
   group('overdue loans', () {
-    testWidgets('the chip says how many are overdue', (tester) async {
+    testWidgets('the column says how many are overdue', (tester) async {
       final past = DateTime(2020, 1, 1);
       await pumpCard(
         tester,
