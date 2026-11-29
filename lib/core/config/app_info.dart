@@ -5,6 +5,6 @@ class AppInfo {
   static const name = 'GastaDoor';
 
   /// Must match `version:` in pubspec.yaml (a test checks this).
-  static const version = '0.1.0';
-  static const build = 1;
+  static const version = '1.0.0';
+  static const build = 2;
 }
