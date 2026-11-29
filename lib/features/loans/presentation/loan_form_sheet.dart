@@ -10,24 +10,38 @@ import '../data/loans_provider.dart';
 import '../domain/loan.dart';
 import '../domain/loan_summary.dart';
 import 'loan_fields.dart';
+import 'loan_words.dart';
 
-/// Opens the form to lend money, or to edit [existing] (who, due date, note).
-Future<void> showLoanFormSheet(BuildContext context, {Loan? existing}) {
+/// Opens the form for a new loan going [direction] (lend or borrow), or to
+/// edit [existing] (who, due date, note).
+Future<void> showLoanFormSheet(
+  BuildContext context, {
+  Loan? existing,
+  LoanDirection direction = LoanDirection.lent,
+}) {
   return showModalBottomSheet<void>(
     context: context,
     useRootNavigator: true, // above the floating tab bar
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
-    builder: (_) => LoanFormSheet(existing: existing),
+    builder: (_) => LoanFormSheet(existing: existing, direction: direction),
   );
 }
 
 class LoanFormSheet extends ConsumerStatefulWidget {
-  const LoanFormSheet({super.key, this.existing});
+  const LoanFormSheet({
+    super.key,
+    this.existing,
+    this.direction = LoanDirection.lent,
+  });
 
   /// The loan being edited, or null for a new one.
   final Loan? existing;
+
+  /// For a new loan: lending or borrowing. When editing, the loan's own
+  /// direction is used, because it can't be changed.
+  final LoanDirection direction;
 
   @override
   ConsumerState<LoanFormSheet> createState() => _LoanFormSheetState();
@@ -45,8 +59,8 @@ class _LoanFormSheetState extends ConsumerState<LoanFormSheet> {
   late DateTime _lentOn = widget.existing?.lentOn ?? dateOnly(DateTime.now());
   late DateTime? _dueOn = widget.existing?.dueOn;
 
-  // Does this loan take money out of an account? Yes, unless you turn it off
-  // (for a loan made before you started tracking).
+  // Does this loan change an account? Yes, unless you turn it off (for
+  // example for a loan made before you started tracking).
   bool _useAccount = true;
   String? _accountId;
 
@@ -54,6 +68,9 @@ class _LoanFormSheetState extends ConsumerState<LoanFormSheet> {
   String? _error;
 
   bool get _isEditing => widget.existing != null;
+
+  LoanDirection get _direction =>
+      widget.existing?.direction ?? widget.direction;
 
   @override
   void dispose() {
@@ -72,7 +89,7 @@ class _LoanFormSheetState extends ConsumerState<LoanFormSheet> {
     if (picked == null) return;
     setState(() {
       _lentOn = picked;
-      // A due date can't be before the day you lent.
+      // A due date can't be before the day the money changed hands.
       final due = _dueOn;
       if (due != null && due.isBefore(picked)) _dueOn = null;
     });
@@ -94,7 +111,7 @@ class _LoanFormSheetState extends ConsumerState<LoanFormSheet> {
     final due = _dueOn;
 
     if (due != null && due.isBefore(_lentOn)) {
-      setState(() => _error = "The due date can't be before the day you lent.");
+      setState(() => _error = _direction.dueTooEarly);
       return;
     }
     final accountId = _useAccount ? _effectiveAccountId : null;
@@ -115,6 +132,7 @@ class _LoanFormSheetState extends ConsumerState<LoanFormSheet> {
       final existing = widget.existing;
       if (existing == null) {
         await loans.add(
+          direction: _direction,
           person: person,
           amountCents: Money.parseToCents(_amountController.text)!,
           lentOn: _lentOn,
@@ -142,27 +160,29 @@ class _LoanFormSheetState extends ConsumerState<LoanFormSheet> {
     }
   }
 
-  /// "Lend", or once there is an amount and a name: "Lend ₱10,000.00 to Mark".
-  String get _buttonLabel {
-    if (_isEditing) return 'Save';
-    final cents = Money.parseToCents(_amountController.text);
-    if (cents == null || cents <= 0) return 'Lend';
-    final name = _personController.text.trim();
-    final amount = Money.format(cents);
-    return name.isEmpty ? 'Lend $amount' : 'Lend $amount to $name';
-  }
+  /// "Save" when editing. Otherwise "Lend" or "Borrow", filled in as you type.
+  String get _buttonLabel => _isEditing
+      ? 'Save'
+      : _direction.loanButton(
+          Money.parseToCents(_amountController.text),
+          _personController.text.trim(),
+        );
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     final existing = widget.existing;
+    final direction = _direction;
     final recent = [
-      for (final group in groupByPerson(ref.watch(loansProvider).value ?? []))
+      for (final group in groupByPerson(
+        ref.watch(loansProvider).value ?? [],
+        direction,
+      ))
         group.person,
     ].take(6).toList();
 
-    // The fields scroll; the Lend button stays pinned below them.
+    // The fields scroll; the big button stays pinned below them.
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -187,9 +207,9 @@ class _LoanFormSheetState extends ConsumerState<LoanFormSheet> {
                       autofocus: true,
                       enabled: !_saving,
                     ),
-                  const LoanSectionLabel('Who borrowed it?'),
+                  LoanSectionLabel(direction.whoLabel),
                   if (existing == null)
-                    RecentBorrowers(
+                    RecentPeople(
                       names: recent,
                       onPick: _saving
                           ? null
@@ -216,15 +236,16 @@ class _LoanFormSheetState extends ConsumerState<LoanFormSheet> {
                     ListenableBuilder(
                       listenable: _amountController,
                       builder: (context, _) => AccountChoice(
-                        title: 'Take it from an account',
-                        onHelp: 'This amount leaves the account you pick.',
-                        offHelp:
-                            'No account changes. Use this for money you lent '
-                            'before you started tracking, when your balance '
-                            'already left it out.',
+                        title: direction.loanAccountTitle,
+                        onHelp: direction.loanAccountOnHelp,
+                        offHelp: direction.loanAccountOffHelp,
                         useAccount: _useAccount,
                         accountId: _effectiveAccountId,
                         amountCents: Money.parseToCents(_amountController.text),
+                        moneyLeaves: direction.loanTakesMoney,
+                        overdrawnHint:
+                            'If you lent it before you started tracking, turn '
+                            'the switch off.',
                         enabled: !_saving,
                         onUseAccountChanged: (v) =>
                             setState(() => _useAccount = v),
@@ -235,7 +256,7 @@ class _LoanFormSheetState extends ConsumerState<LoanFormSheet> {
                   ],
                   if (existing != null) ...[
                     // The amount can't be changed once the loan exists.
-                    const LoanSectionLabel('Amount lent'),
+                    LoanSectionLabel(direction.amountLabel),
                     Text(
                       Money.format(existing.amountCents),
                       style: theme.textTheme.titleMedium,
@@ -248,7 +269,7 @@ class _LoanFormSheetState extends ConsumerState<LoanFormSheet> {
                       ),
                     ),
                   ] else ...[
-                    const LoanSectionLabel('Date lent'),
+                    LoanSectionLabel(direction.dateLabel),
                     LoanDateButton(
                       key: const Key('date-lent'),
                       date: _lentOn,

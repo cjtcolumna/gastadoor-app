@@ -35,6 +35,7 @@ class LoansRepository {
 
   /// [accountId] null means "don't change any account".
   Future<void> createLoan({
+    required LoanDirection direction,
     required String person,
     required int amountCents,
     required DateTime lentOn,
@@ -43,6 +44,7 @@ class LoansRepository {
     String? accountId,
   }) async {
     await _client.from('loans').insert({
+      'direction': direction.name,
       'person': person.trim(),
       'amount_cents': amountCents,
       'lent_on': toDbDate(lentOn),
@@ -52,8 +54,8 @@ class LoansRepository {
     });
   }
 
-  /// Changes who, when it is due, and the note. The amount and account stay
-  /// as they were, so balances never shift behind your back.
+  /// Changes who, when it is due, and the note. The amount, direction and
+  /// account stay as they were, so balances never shift behind your back.
   Future<void> updateDetails(Loan loan) async {
     await _client
         .from('loans')

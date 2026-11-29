@@ -37,7 +37,7 @@ class MoreScreen extends StatelessWidget {
                 _MoreRow(
                   icon: Icons.handshake_rounded,
                   label: 'Loans',
-                  subtitle: 'Money you lent to others',
+                  subtitle: 'Money you lent or borrowed',
                   onTap: () => context.go('/more/loans'),
                 ),
               ],

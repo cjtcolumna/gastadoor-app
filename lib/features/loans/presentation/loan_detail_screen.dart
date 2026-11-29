@@ -17,6 +17,7 @@ import '../domain/loan_summary.dart';
 import 'loan_form_sheet.dart';
 import 'loan_payment_sheet.dart';
 import 'loan_status_pill.dart';
+import 'loan_words.dart';
 
 /// One loan: how much is left, every repayment, and buttons to record a new
 /// one, edit, or delete.
@@ -56,13 +57,15 @@ class LoanDetailScreen extends ConsumerWidget {
         .showSnackBar(SnackBar(content: Text(friendlyError(e))));
   }
 
-  Future<void> _deleteLoan(BuildContext context, WidgetRef ref) async {
+  Future<void> _deleteLoan(
+    BuildContext context,
+    WidgetRef ref,
+    LoanDirection direction,
+  ) async {
     final sure = await _confirm(
       context,
       title: 'Delete this loan?',
-      message:
-          'This removes the loan and all its repayments. Money it took from '
-          'or added to your accounts is undone.',
+      message: direction.deleteLoanMessage,
       action: 'Delete',
     );
     if (!sure || !context.mounted) return;
@@ -80,14 +83,13 @@ class LoanDetailScreen extends ConsumerWidget {
   Future<void> _deletePayment(
     BuildContext context,
     WidgetRef ref,
+    LoanDirection direction,
     LoanPayment payment,
   ) async {
     final sure = await _confirm(
       context,
-      title: 'Delete this repayment?',
-      message:
-          '${Money.format(payment.amountCents)} will be owed again. If it was '
-          'added to an account, it is taken back out.',
+      title: direction.deletePaymentTitle,
+      message: direction.deletePaymentMessage(payment.amountCents),
       action: 'Delete',
     );
     if (!sure || !context.mounted) return;
@@ -127,6 +129,7 @@ class LoanDetailScreen extends ConsumerWidget {
     }
 
     final accounts = ref.watch(accountsProvider).value ?? const [];
+    final direction = loan.loan.direction;
 
     return Scaffold(
       appBar: AppBar(
@@ -140,7 +143,7 @@ class LoanDetailScreen extends ConsumerWidget {
           IconButton(
             tooltip: 'Delete loan',
             icon: const Icon(Icons.delete_outline_rounded),
-            onPressed: () => _deleteLoan(context, ref),
+            onPressed: () => _deleteLoan(context, ref, direction),
           ),
         ],
       ),
@@ -156,22 +159,27 @@ class LoanDetailScreen extends ConsumerWidget {
                 minimumSize: const Size.fromHeight(52),
               ),
               icon: const Icon(Icons.add_rounded),
-              label: const Text('Record repayment'),
+              label: Text(direction.paymentTitle),
             ),
           ],
           const SizedBox(height: 24),
           Padding(
             padding: const EdgeInsets.only(left: 4, bottom: 8),
             child: Text(
-              'Repayments',
+              direction.paymentsHeading,
               style: Theme.of(context).textTheme.titleMedium,
             ),
           ),
           if (loan.payments.isEmpty)
-            const Card(
+            Card(
               child: Padding(
-                padding: EdgeInsets.all(20),
-                child: Center(child: Text('Nothing paid back yet.')),
+                padding: const EdgeInsets.all(20),
+                child: Center(
+                  child: Text(
+                    direction.noPayments,
+                    textAlign: TextAlign.center,
+                  ),
+                ),
               ),
             )
           else
@@ -181,9 +189,11 @@ class LoanDetailScreen extends ConsumerWidget {
                 children: [
                   for (final p in loan.payments.reversed)
                     _PaymentTile(
+                      direction: direction,
                       payment: p,
                       accounts: accounts,
-                      onDelete: () => _deletePayment(context, ref, p),
+                      onDelete: () =>
+                          _deletePayment(context, ref, direction, p),
                     ),
                 ],
               ),
@@ -205,6 +215,7 @@ class _SummaryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = context.appColors;
+    final direction = loan.loan.direction;
     final total = loan.loan.amountCents;
     final status = loan.statusOn(DateTime.now());
     // For the bar only, so a double is fine here (it is not money).
@@ -219,7 +230,7 @@ class _SummaryCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              loan.isPaid ? 'Paid back in full' : 'Still owed',
+              loan.isPaid ? direction.paidTitle : direction.stillOwedTitle,
               style: theme.textTheme.titleSmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -246,32 +257,31 @@ class _SummaryCard extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              '${Money.format(loan.paidCents)} paid back of '
-              '${Money.format(total)}',
+              direction.progress(loan.paidCents, total),
               style: theme.textTheme.bodyMedium,
             ),
             const SizedBox(height: 10),
-            Row(
+            // A Wrap moves the due date to the next line when it won't fit.
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 LoanStatusPill(status),
-                if (note != null) ...[
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      note,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: status == LoanStatus.overdue
-                            ? colors.expense
-                            : theme.colorScheme.onSurfaceVariant,
-                      ),
+                if (note != null)
+                  Text(
+                    note,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: status == LoanStatus.overdue
+                          ? colors.expense
+                          : theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
-                ],
               ],
             ),
             const Divider(height: 28),
             Text(
-              'Lent ${fullDate(loan.loan.lentOn)}',
+              '${direction.pastVerb} ${fullDate(loan.loan.lentOn)}',
               style: theme.textTheme.bodyMedium,
             ),
             const SizedBox(height: 4),
@@ -279,7 +289,7 @@ class _SummaryCard extends StatelessWidget {
               _accountText(
                 loan.loan.accountId,
                 accounts,
-                withAccount: 'Taken from',
+                withAccount: direction.loanAccountPrefix,
                 noAccount: 'No account was changed',
               ),
               style: theme.textTheme.bodyMedium?.copyWith(
@@ -297,14 +307,16 @@ class _SummaryCard extends StatelessWidget {
   }
 }
 
-/// One repayment: amount, date, where it went, and a delete button.
+/// One payment: amount, date, the account it changed, and a delete button.
 class _PaymentTile extends StatelessWidget {
   const _PaymentTile({
+    required this.direction,
     required this.payment,
     required this.accounts,
     required this.onDelete,
   });
 
+  final LoanDirection direction;
   final LoanPayment payment;
   final List<Account> accounts;
   final VoidCallback onDelete;
@@ -318,18 +330,18 @@ class _PaymentTile extends StatelessWidget {
       title: Text(
         Money.format(payment.amountCents),
         style: theme.textTheme.titleMedium?.copyWith(
-          color: context.appColors.income,
+          color: direction.color(context.appColors),
           fontWeight: FontWeight.w700,
         ),
       ),
       subtitle: Text(
         '${friendlyDate(payment.paidOn)} · '
-        '${_accountText(payment.accountId, accounts, withAccount: 'Added to', noAccount: 'No account changed')}'
+        '${_accountText(payment.accountId, accounts, withAccount: direction.paymentAccountPrefix, noAccount: 'No account changed')}'
         '${note == null ? '' : '\n$note'}',
       ),
       isThreeLine: note != null,
       trailing: IconButton(
-        tooltip: 'Delete repayment',
+        tooltip: direction.deletePaymentTooltip,
         icon: const Icon(Icons.delete_outline_rounded),
         onPressed: onDelete,
       ),

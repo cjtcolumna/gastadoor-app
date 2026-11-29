@@ -16,11 +16,13 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$Loan {
 
- String get id; String get userId;/// Who borrowed the money.
- String get person;/// How much was lent, in cents.
- int get amountCents; DateTime get lentOn;/// When it should be paid back. Null = no due date.
- DateTime? get dueOn; String? get note;/// The account the money left. Null = no account was changed (for a loan
-/// made before you started tracking).
+ String get id; String get userId; LoanDirection get direction;/// The other person: who borrowed from you, or who you borrowed from.
+ String get person;/// How much was lent or borrowed, in cents.
+ int get amountCents;/// The day the money changed hands: the day you lent it, or borrowed it.
+ DateTime get lentOn;/// When it should be paid back. Null = no due date.
+ DateTime? get dueOn; String? get note;/// The account the money left (lent) or went into (borrowed). Null = no
+/// account was changed, for example for a loan made before you started
+/// tracking.
  String? get accountId; DateTime? get createdAt;
 /// Create a copy of Loan
 /// with the given fields replaced by the non-null parameter values.
@@ -35,20 +37,20 @@ $LoanCopyWith<Loan> get copyWith => _$LoanCopyWithImpl<Loan>(this as Loan, _$ide
 @override
 bool operator ==(Object other) {
   final _this = this as Loan;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is Loan&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.userId, _this.userId) || other.userId == _this.userId)&&(identical(other.person, _this.person) || other.person == _this.person)&&(identical(other.amountCents, _this.amountCents) || other.amountCents == _this.amountCents)&&(identical(other.lentOn, _this.lentOn) || other.lentOn == _this.lentOn)&&(identical(other.dueOn, _this.dueOn) || other.dueOn == _this.dueOn)&&(identical(other.note, _this.note) || other.note == _this.note)&&(identical(other.accountId, _this.accountId) || other.accountId == _this.accountId)&&(identical(other.createdAt, _this.createdAt) || other.createdAt == _this.createdAt));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is Loan&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.userId, _this.userId) || other.userId == _this.userId)&&(identical(other.direction, _this.direction) || other.direction == _this.direction)&&(identical(other.person, _this.person) || other.person == _this.person)&&(identical(other.amountCents, _this.amountCents) || other.amountCents == _this.amountCents)&&(identical(other.lentOn, _this.lentOn) || other.lentOn == _this.lentOn)&&(identical(other.dueOn, _this.dueOn) || other.dueOn == _this.dueOn)&&(identical(other.note, _this.note) || other.note == _this.note)&&(identical(other.accountId, _this.accountId) || other.accountId == _this.accountId)&&(identical(other.createdAt, _this.createdAt) || other.createdAt == _this.createdAt));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as Loan;
-  return Object.hash(runtimeType,_this.id,_this.userId,_this.person,_this.amountCents,_this.lentOn,_this.dueOn,_this.note,_this.accountId,_this.createdAt);
+  return Object.hash(runtimeType,_this.id,_this.userId,_this.direction,_this.person,_this.amountCents,_this.lentOn,_this.dueOn,_this.note,_this.accountId,_this.createdAt);
 }
 
 @override
 String toString() {
   final _this = this as Loan;
-  return 'Loan(id: ${_this.id}, userId: ${_this.userId}, person: ${_this.person}, amountCents: ${_this.amountCents}, lentOn: ${_this.lentOn}, dueOn: ${_this.dueOn}, note: ${_this.note}, accountId: ${_this.accountId}, createdAt: ${_this.createdAt})';
+  return 'Loan(id: ${_this.id}, userId: ${_this.userId}, direction: ${_this.direction}, person: ${_this.person}, amountCents: ${_this.amountCents}, lentOn: ${_this.lentOn}, dueOn: ${_this.dueOn}, note: ${_this.note}, accountId: ${_this.accountId}, createdAt: ${_this.createdAt})';
 }
 
 
@@ -59,7 +61,7 @@ abstract mixin class $LoanCopyWith<$Res>  {
   factory $LoanCopyWith(Loan value, $Res Function(Loan) _then) = _$LoanCopyWithImpl;
 @useResult
 $Res call({
- String id, String userId, String person, int amountCents, DateTime lentOn, DateTime? dueOn, String? note, String? accountId, DateTime? createdAt
+ String id, String userId, LoanDirection direction, String person, int amountCents, DateTime lentOn, DateTime? dueOn, String? note, String? accountId, DateTime? createdAt
 });
 
 
@@ -76,11 +78,12 @@ class _$LoanCopyWithImpl<$Res>
 
 /// Create a copy of Loan
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? userId = null,Object? person = null,Object? amountCents = null,Object? lentOn = null,Object? dueOn = freezed,Object? note = freezed,Object? accountId = freezed,Object? createdAt = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? userId = null,Object? direction = null,Object? person = null,Object? amountCents = null,Object? lentOn = null,Object? dueOn = freezed,Object? note = freezed,Object? accountId = freezed,Object? createdAt = freezed,}) {
   return _then(Loan(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,userId: null == userId ? _self.userId : userId // ignore: cast_nullable_to_non_nullable
-as String,person: null == person ? _self.person : person // ignore: cast_nullable_to_non_nullable
+as String,direction: null == direction ? _self.direction : direction // ignore: cast_nullable_to_non_nullable
+as LoanDirection,person: null == person ? _self.person : person // ignore: cast_nullable_to_non_nullable
 as String,amountCents: null == amountCents ? _self.amountCents : amountCents // ignore: cast_nullable_to_non_nullable
 as int,lentOn: null == lentOn ? _self.lentOn : lentOn // ignore: cast_nullable_to_non_nullable
 as DateTime,dueOn: freezed == dueOn ? _self.dueOn : dueOn // ignore: cast_nullable_to_non_nullable
@@ -172,10 +175,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String userId,  String person,  int amountCents,  DateTime lentOn,  DateTime? dueOn,  String? note,  String? accountId,  DateTime? createdAt)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String userId,  LoanDirection direction,  String person,  int amountCents,  DateTime lentOn,  DateTime? dueOn,  String? note,  String? accountId,  DateTime? createdAt)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _Loan() when $default != null:
-return $default(_that.id,_that.userId,_that.person,_that.amountCents,_that.lentOn,_that.dueOn,_that.note,_that.accountId,_that.createdAt);case _:
+return $default(_that.id,_that.userId,_that.direction,_that.person,_that.amountCents,_that.lentOn,_that.dueOn,_that.note,_that.accountId,_that.createdAt);case _:
   return orElse();
 
 }
@@ -193,10 +196,10 @@ return $default(_that.id,_that.userId,_that.person,_that.amountCents,_that.lentO
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String userId,  String person,  int amountCents,  DateTime lentOn,  DateTime? dueOn,  String? note,  String? accountId,  DateTime? createdAt)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String userId,  LoanDirection direction,  String person,  int amountCents,  DateTime lentOn,  DateTime? dueOn,  String? note,  String? accountId,  DateTime? createdAt)  $default,) {final _that = this;
 switch (_that) {
 case _Loan():
-return $default(_that.id,_that.userId,_that.person,_that.amountCents,_that.lentOn,_that.dueOn,_that.note,_that.accountId,_that.createdAt);case _:
+return $default(_that.id,_that.userId,_that.direction,_that.person,_that.amountCents,_that.lentOn,_that.dueOn,_that.note,_that.accountId,_that.createdAt);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -213,10 +216,10 @@ return $default(_that.id,_that.userId,_that.person,_that.amountCents,_that.lentO
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String userId,  String person,  int amountCents,  DateTime lentOn,  DateTime? dueOn,  String? note,  String? accountId,  DateTime? createdAt)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String userId,  LoanDirection direction,  String person,  int amountCents,  DateTime lentOn,  DateTime? dueOn,  String? note,  String? accountId,  DateTime? createdAt)?  $default,) {final _that = this;
 switch (_that) {
 case _Loan() when $default != null:
-return $default(_that.id,_that.userId,_that.person,_that.amountCents,_that.lentOn,_that.dueOn,_that.note,_that.accountId,_that.createdAt);case _:
+return $default(_that.id,_that.userId,_that.direction,_that.person,_that.amountCents,_that.lentOn,_that.dueOn,_that.note,_that.accountId,_that.createdAt);case _:
   return null;
 
 }
@@ -228,21 +231,24 @@ return $default(_that.id,_that.userId,_that.person,_that.amountCents,_that.lentO
 @JsonSerializable()
 
 class _Loan implements Loan {
-  const _Loan({required this.id, required this.userId, required this.person, required this.amountCents, required this.lentOn, this.dueOn, this.note, this.accountId, this.createdAt});
+  const _Loan({required this.id, required this.userId, this.direction = LoanDirection.lent, required this.person, required this.amountCents, required this.lentOn, this.dueOn, this.note, this.accountId, this.createdAt});
   factory _Loan.fromJson(Map<String, dynamic> json) => _$LoanFromJson(json);
 
 @override final  String id;
 @override final  String userId;
-/// Who borrowed the money.
+@override@JsonKey() final  LoanDirection direction;
+/// The other person: who borrowed from you, or who you borrowed from.
 @override final  String person;
-/// How much was lent, in cents.
+/// How much was lent or borrowed, in cents.
 @override final  int amountCents;
+/// The day the money changed hands: the day you lent it, or borrowed it.
 @override final  DateTime lentOn;
 /// When it should be paid back. Null = no due date.
 @override final  DateTime? dueOn;
 @override final  String? note;
-/// The account the money left. Null = no account was changed (for a loan
-/// made before you started tracking).
+/// The account the money left (lent) or went into (borrowed). Null = no
+/// account was changed, for example for a loan made before you started
+/// tracking.
 @override final  String? accountId;
 @override final  DateTime? createdAt;
 
@@ -259,18 +265,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _Loan&&(identical(other.id, id) || other.id == id)&&(identical(other.userId, userId) || other.userId == userId)&&(identical(other.person, person) || other.person == person)&&(identical(other.amountCents, amountCents) || other.amountCents == amountCents)&&(identical(other.lentOn, lentOn) || other.lentOn == lentOn)&&(identical(other.dueOn, dueOn) || other.dueOn == dueOn)&&(identical(other.note, note) || other.note == note)&&(identical(other.accountId, accountId) || other.accountId == accountId)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _Loan&&(identical(other.id, id) || other.id == id)&&(identical(other.userId, userId) || other.userId == userId)&&(identical(other.direction, direction) || other.direction == direction)&&(identical(other.person, person) || other.person == person)&&(identical(other.amountCents, amountCents) || other.amountCents == amountCents)&&(identical(other.lentOn, lentOn) || other.lentOn == lentOn)&&(identical(other.dueOn, dueOn) || other.dueOn == dueOn)&&(identical(other.note, note) || other.note == note)&&(identical(other.accountId, accountId) || other.accountId == accountId)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,id,userId,person,amountCents,lentOn,dueOn,note,accountId,createdAt);
+    return Object.hash(runtimeType,id,userId,direction,person,amountCents,lentOn,dueOn,note,accountId,createdAt);
 }
 
 @override
 String toString() {
-    return 'Loan(id: $id, userId: $userId, person: $person, amountCents: $amountCents, lentOn: $lentOn, dueOn: $dueOn, note: $note, accountId: $accountId, createdAt: $createdAt)';
+    return 'Loan(id: $id, userId: $userId, direction: $direction, person: $person, amountCents: $amountCents, lentOn: $lentOn, dueOn: $dueOn, note: $note, accountId: $accountId, createdAt: $createdAt)';
 }
 
 
@@ -281,7 +287,7 @@ abstract mixin class _$LoanCopyWith<$Res> implements $LoanCopyWith<$Res> {
   factory _$LoanCopyWith(_Loan value, $Res Function(_Loan) _then) = __$LoanCopyWithImpl;
 @override @useResult
 $Res call({
- String id, String userId, String person, int amountCents, DateTime lentOn, DateTime? dueOn, String? note, String? accountId, DateTime? createdAt
+ String id, String userId, LoanDirection direction, String person, int amountCents, DateTime lentOn, DateTime? dueOn, String? note, String? accountId, DateTime? createdAt
 });
 
 
@@ -298,11 +304,12 @@ class __$LoanCopyWithImpl<$Res>
 
 /// Create a copy of Loan
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? userId = null,Object? person = null,Object? amountCents = null,Object? lentOn = null,Object? dueOn = freezed,Object? note = freezed,Object? accountId = freezed,Object? createdAt = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? userId = null,Object? direction = null,Object? person = null,Object? amountCents = null,Object? lentOn = null,Object? dueOn = freezed,Object? note = freezed,Object? accountId = freezed,Object? createdAt = freezed,}) {
   return _then(_Loan(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,userId: null == userId ? _self.userId : userId // ignore: cast_nullable_to_non_nullable
-as String,person: null == person ? _self.person : person // ignore: cast_nullable_to_non_nullable
+as String,direction: null == direction ? _self.direction : direction // ignore: cast_nullable_to_non_nullable
+as LoanDirection,person: null == person ? _self.person : person // ignore: cast_nullable_to_non_nullable
 as String,amountCents: null == amountCents ? _self.amountCents : amountCents // ignore: cast_nullable_to_non_nullable
 as int,lentOn: null == lentOn ? _self.lentOn : lentOn // ignore: cast_nullable_to_non_nullable
 as DateTime,dueOn: freezed == dueOn ? _self.dueOn : dueOn // ignore: cast_nullable_to_non_nullable
@@ -320,7 +327,8 @@ as DateTime?,
 /// @nodoc
 mixin _$LoanPayment {
 
- String get id; String get userId; String get loanId; int get amountCents; DateTime get paidOn; String? get note;/// The account the money went into. Null = no account was changed.
+ String get id; String get userId; String get loanId; int get amountCents; DateTime get paidOn; String? get note;/// The account the money went into (they paid you) or came from (you
+/// paid them). Null = no account was changed.
  String? get accountId; DateTime? get createdAt;
 /// Create a copy of LoanPayment
 /// with the given fields replaced by the non-null parameter values.
@@ -536,7 +544,8 @@ class _LoanPayment implements LoanPayment {
 @override final  int amountCents;
 @override final  DateTime paidOn;
 @override final  String? note;
-/// The account the money went into. Null = no account was changed.
+/// The account the money went into (they paid you) or came from (you
+/// paid them). Null = no account was changed.
 @override final  String? accountId;
 @override final  DateTime? createdAt;
 

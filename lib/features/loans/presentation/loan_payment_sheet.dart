@@ -10,6 +10,7 @@ import '../../accounts/data/accounts_provider.dart';
 import '../data/loans_provider.dart';
 import '../domain/loan_summary.dart';
 import 'loan_fields.dart';
+import 'loan_words.dart';
 
 /// Opens the form to record money paid back on [loan].
 Future<void> showLoanPaymentSheet(
@@ -41,7 +42,7 @@ class _LoanPaymentSheetState extends ConsumerState<LoanPaymentSheet> {
   final _noteController = TextEditingController();
   DateTime _paidOn = dateOnly(DateTime.now());
 
-  // Does the money go into an account? Yes, unless you turn it off.
+  // Does the payment change an account? Yes, unless you turn it off.
   bool _useAccount = true;
   String? _accountId;
 
@@ -55,15 +56,16 @@ class _LoanPaymentSheetState extends ConsumerState<LoanPaymentSheet> {
     super.dispose();
   }
 
-  /// The account you picked. Until then: the account the loan was taken
-  /// from (money usually goes back where it came from), or else the first
-  /// account. An archived account can't be picked, so it is skipped.
+  /// The account you picked. Until then: the loan's own account (money you
+  /// lent usually comes back there, and borrowed money is usually paid from
+  /// where it went), or else the first account. An archived account can't be
+  /// picked, so it is skipped.
   String? get _effectiveAccountId {
     if (_accountId != null) return _accountId;
     final accounts = ref.read(accountsProvider).value ?? const [];
-    final lentFrom = widget.loan.loan.accountId;
-    if (lentFrom != null && accounts.any((a) => a.id == lentFrom)) {
-      return lentFrom;
+    final loanAccount = widget.loan.loan.accountId;
+    if (loanAccount != null && accounts.any((a) => a.id == loanAccount)) {
+      return loanAccount;
     }
     return accounts.firstOrNull?.id;
   }
@@ -124,18 +126,18 @@ class _LoanPaymentSheetState extends ConsumerState<LoanPaymentSheet> {
     }
   }
 
-  /// "Save repayment", or once there is an amount: "Record ₱1,000.00 from Mark".
-  String get _buttonLabel {
-    final cents = Money.parseToCents(_amountController.text);
-    if (cents == null || cents <= 0) return 'Save repayment';
-    return 'Record ${Money.format(cents)} from ${widget.loan.loan.person}';
-  }
+  /// What the big button will do, filled in as you type.
+  String get _buttonLabel => widget.loan.loan.direction.paymentButton(
+    Money.parseToCents(_amountController.text),
+    widget.loan.loan.person,
+  );
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     final loan = widget.loan;
+    final direction = loan.loan.direction;
 
     // The fields scroll; the Save button stays pinned below them.
     return Column(
@@ -150,19 +152,21 @@ class _LoanPaymentSheetState extends ConsumerState<LoanPaymentSheet> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('Record repayment', style: theme.textTheme.titleLarge),
                   Text(
-                    '${loan.loan.person} still owes '
-                    '${Money.format(loan.remainingCents)}',
+                    direction.paymentTitle,
+                    style: theme.textTheme.titleLarge,
+                  ),
+                  Text(
+                    direction.stillOwes(loan.loan.person, loan.remainingCents),
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
                   const SizedBox(height: 16),
-                  // Money coming in is green, like income.
+                  // Money coming to you is green; money you pay is red.
                   AmountHeroField(
                     controller: _amountController,
-                    color: context.appColors.income,
+                    color: direction.color(context.appColors),
                     autofocus: true,
                     enabled: !_saving,
                   ),
@@ -181,16 +185,16 @@ class _LoanPaymentSheetState extends ConsumerState<LoanPaymentSheet> {
                   ListenableBuilder(
                     listenable: _amountController,
                     builder: (context, _) => AccountChoice(
-                      title: 'Put it in an account',
-                      onHelp: 'This amount is added to the account you pick.',
-                      offHelp:
-                          'No account changes. Use this if the money was '
-                          'already counted, or it did not go into any of your '
-                          'accounts.',
+                      title: direction.paymentAccountTitle,
+                      onHelp: direction.paymentAccountOnHelp,
+                      offHelp: direction.paymentAccountOffHelp,
                       useAccount: _useAccount,
                       accountId: _effectiveAccountId,
                       amountCents: Money.parseToCents(_amountController.text),
-                      moneyLeaves: false,
+                      moneyLeaves: direction.paymentTakesMoney,
+                      overdrawnHint:
+                          'If you paid it before you started tracking, turn '
+                          'the switch off.',
                       enabled: !_saving,
                       onUseAccountChanged: (v) =>
                           setState(() => _useAccount = v),

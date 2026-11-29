@@ -13,6 +13,20 @@ final loansProvider =
       LoansNotifier.new,
     );
 
+/// Which side of the Loans page is showing: money owed to you (lent) or money
+/// you owe (borrowed). Home sets it before opening the page. It is only
+/// remembered while the app is open.
+final loanSideProvider = NotifierProvider<LoanSideNotifier, LoanDirection>(
+  LoanSideNotifier.new,
+);
+
+class LoanSideNotifier extends Notifier<LoanDirection> {
+  @override
+  LoanDirection build() => LoanDirection.lent;
+
+  void show(LoanDirection side) => state = side;
+}
+
 /// One loan by id, or null if it isn't there (for example just deleted).
 final loanByIdProvider = Provider.family<AsyncValue<LoanWithPayments?>, String>(
   (ref, id) => ref
@@ -42,6 +56,7 @@ class LoansNotifier extends AsyncNotifier<List<LoanWithPayments>> {
 
   /// [accountId] null means "don't change any account".
   Future<void> add({
+    required LoanDirection direction,
     required String person,
     required int amountCents,
     required DateTime lentOn,
@@ -50,6 +65,7 @@ class LoansNotifier extends AsyncNotifier<List<LoanWithPayments>> {
     String? accountId,
   }) async {
     await _repo.createLoan(
+      direction: direction,
       person: person,
       amountCents: amountCents,
       lentOn: lentOn,

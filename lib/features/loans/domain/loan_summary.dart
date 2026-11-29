@@ -14,7 +14,7 @@ class LoanWithPayments {
 
   int get paidCents => payments.fold(0, (sum, p) => sum + p.amountCents);
 
-  /// What is still owed to you. Never below zero.
+  /// What is still to be paid back. Never below zero.
   int get remainingCents {
     final left = loan.amountCents - paidCents;
     return left < 0 ? 0 : left;
@@ -33,7 +33,7 @@ class LoanWithPayments {
   }
 }
 
-/// All the loans of one borrower.
+/// All the loans going one way between you and one person.
 class PersonLoans {
   const PersonLoans(this.person, this.loans);
 
@@ -43,27 +43,49 @@ class PersonLoans {
 
   int get owedCents => loans.fold(0, (sum, l) => sum + l.remainingCents);
 
-  /// True when every loan of this person is paid back.
+  /// True when every one of these loans is paid back.
   bool get settled => owedCents == 0;
 }
 
-/// Everything still owed to you, in cents.
-int totalOwedCents(List<LoanWithPayments> loans) =>
-    loans.fold(0, (sum, l) => sum + l.remainingCents);
+// Money owed to you and money you owe must never be added together, so each
+// function below that works on a list asks which direction you mean.
+
+/// Only the loans that go one way.
+List<LoanWithPayments> loansIn(
+  List<LoanWithPayments> loans,
+  LoanDirection direction,
+) => loans.where((l) => l.loan.direction == direction).toList();
+
+/// What is still to be paid back, in cents: owed to you (lent), or by you
+/// (borrowed).
+int totalRemainingCents(
+  List<LoanWithPayments> loans,
+  LoanDirection direction,
+) => loansIn(loans, direction).fold(0, (sum, l) => sum + l.remainingCents);
 
 /// How many loans are overdue: past their due date and not paid back yet.
 /// [today] can be passed in so tests don't depend on the real clock.
-int overdueCount(List<LoanWithPayments> loans, {DateTime? today}) {
+int overdueCount(
+  List<LoanWithPayments> loans,
+  LoanDirection direction, {
+  DateTime? today,
+}) {
   final now = today ?? DateTime.now();
-  return loans.where((l) => l.statusOn(now) == LoanStatus.overdue).length;
+  return loansIn(
+    loans,
+    direction,
+  ).where((l) => l.statusOn(now) == LoanStatus.overdue).length;
 }
 
-/// Groups loans by borrower ("Mark" and "mark " are the same person).
-/// People who still owe you come first, the one who owes most on top;
-/// people who paid everything back come last.
-List<PersonLoans> groupByPerson(List<LoanWithPayments> loans) {
+/// Groups loans by the other person ("Mark" and "mark " are the same one).
+/// People with money still to be paid come first, the largest amount on top;
+/// those who are all paid up come last.
+List<PersonLoans> groupByPerson(
+  List<LoanWithPayments> loans,
+  LoanDirection direction,
+) {
   final byKey = <String, List<LoanWithPayments>>{};
-  for (final l in loans) {
+  for (final l in loansIn(loans, direction)) {
     byKey.putIfAbsent(l.loan.person.trim().toLowerCase(), () => []).add(l);
   }
   final groups = [

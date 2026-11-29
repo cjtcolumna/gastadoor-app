@@ -9,44 +9,57 @@ import '../../../core/widgets/error_view.dart';
 import '../../../core/widgets/screen_padding.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../data/loans_provider.dart';
+import '../domain/loan.dart';
 import '../domain/loan_summary.dart';
 import 'loan_form_sheet.dart';
+import 'loan_side_switch.dart';
 import 'loan_status_pill.dart';
+import 'loan_words.dart';
 
-/// Everyone who owes you money, with each loan and what is still owed.
+/// Money owed to you and money you owe, one side at a time: each person, each
+/// loan, and what is still to be paid.
 class LoansScreen extends ConsumerWidget {
   const LoansScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final loans = ref.watch(loansProvider);
+    final side = ref.watch(loanSideProvider);
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Loans'),
         actions: [
           IconButton(
-            tooltip: 'Lend money',
+            tooltip: side.addTooltip,
             icon: const Icon(Icons.add_circle_outline_rounded),
-            onPressed: () => showLoanFormSheet(context),
+            onPressed: () => showLoanFormSheet(context, direction: side),
           ),
         ],
       ),
       body: loans.when(
-        data: (items) => ListView(
-          padding: screenPadding(context),
-          children: [
-            _OwedCard(items: items),
-            const SizedBox(height: 20),
-            if (items.isEmpty)
-              const NoLoansCard()
-            else
-              for (final group in groupByPerson(items)) ...[
-                _PersonSection(group: group),
-                const SizedBox(height: 20),
-              ],
-          ],
-        ),
+        data: (items) {
+          final groups = groupByPerson(items, side);
+          return ListView(
+            padding: screenPadding(context),
+            children: [
+              LoanSideSwitch(
+                side: side,
+                onChanged: ref.read(loanSideProvider.notifier).show,
+              ),
+              const SizedBox(height: 12),
+              _TotalCard(items: items, direction: side),
+              const SizedBox(height: 20),
+              if (groups.isEmpty)
+                NoLoansCard(direction: side)
+              else
+                for (final group in groups) ...[
+                  _PersonSection(group: group, direction: side),
+                  const SizedBox(height: 20),
+                ],
+            ],
+          );
+        },
         loading: () => const SkeletonPage(cards: 2),
         error: (e, _) => ErrorView(
           error: e,
@@ -58,21 +71,26 @@ class LoansScreen extends ConsumerWidget {
   }
 }
 
-/// The big "Owed to you" total at the top. Money owed to you is an asset, so
-/// it is green: a soft green card with the amount in the income green.
-class _OwedCard extends StatelessWidget {
-  const _OwedCard({required this.items});
+/// The big total for one side. Money owed to you is an asset, so that card is
+/// soft green. Money you owe is soft red.
+class _TotalCard extends StatelessWidget {
+  const _TotalCard({required this.items, required this.direction});
 
   final List<LoanWithPayments> items;
+  final LoanDirection direction;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = context.appColors;
-    final people = groupByPerson(items).where((g) => !g.settled).length;
+    final color = direction.color(colors);
+    final people = groupByPerson(
+      items,
+      direction,
+    ).where((g) => !g.settled).length;
 
     return Card(
-      color: colors.incomeSoft,
+      color: direction.softColor(colors),
       child: Padding(
         padding: const EdgeInsets.all(20),
         child: Row(
@@ -80,7 +98,7 @@ class _OwedCard extends StatelessWidget {
             CircleAvatar(
               radius: 26,
               backgroundColor: theme.colorScheme.surface,
-              foregroundColor: colors.income,
+              foregroundColor: color,
               child: const Icon(Icons.handshake_rounded, size: 28),
             ),
             const SizedBox(width: 16),
@@ -89,7 +107,7 @@ class _OwedCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Owed to you',
+                    direction.label,
                     style: theme.textTheme.titleSmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
@@ -99,18 +117,16 @@ class _OwedCard extends StatelessWidget {
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
                     child: Text(
-                      Money.format(totalOwedCents(items)),
+                      Money.format(totalRemainingCents(items, direction)),
                       style: theme.textTheme.headlineMedium?.copyWith(
                         fontWeight: FontWeight.w800,
-                        color: colors.income,
+                        color: color,
                       ),
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    people == 0
-                        ? 'Nobody owes you right now'
-                        : 'From $people ${people == 1 ? 'person' : 'people'}',
+                    direction.peopleLine(people),
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
@@ -125,17 +141,22 @@ class _OwedCard extends StatelessWidget {
   }
 }
 
-/// One borrower: a letter circle, their name and total, then a row for each
+/// One person: a letter circle, their name and total, then a row for each
 /// loan.
 class _PersonSection extends StatelessWidget {
-  const _PersonSection({required this.group});
+  const _PersonSection({required this.group, required this.direction});
 
   final PersonLoans group;
+  final LoanDirection direction;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = context.appColors;
+    // The app's green for what is owed to you, red for what you owe.
+    final accent = direction == LoanDirection.lent
+        ? theme.colorScheme.primary
+        : colors.expense;
     final name = group.person;
     final initial = name.isEmpty
         ? '?'
@@ -146,41 +167,52 @@ class _PersonSection extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-          child: Row(
-            children: [
-              // Same soft-green letter circle as the profile in Settings.
-              CircleAvatar(
-                radius: 16,
-                backgroundColor: colors.incomeSoft,
-                foregroundColor: theme.colorScheme.primary,
-                child: Text(
-                  initial,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
+          // LayoutBuilder tells us how wide the row is, so the total can be
+          // limited to a part of it.
+          child: LayoutBuilder(
+            builder: (context, row) => Row(
+              children: [
+                // A letter circle, like the profile in Settings.
+                CircleAvatar(
+                  radius: 16,
+                  backgroundColor: direction.softColor(colors),
+                  foregroundColor: accent,
+                  child: Text(
+                    initial,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleMedium,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleMedium,
+                  ),
                 ),
-              ),
-              Text(
-                group.settled
-                    ? 'All paid back'
-                    : '${Money.format(group.owedCents)} owed',
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: group.settled
-                      ? theme.colorScheme.onSurfaceVariant
-                      : theme.colorScheme.primary,
+                // A big total shrinks instead of pushing off the screen.
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: row.maxWidth * 0.55),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      group.settled
+                          ? 'All paid back'
+                          : direction.personTotal(group.owedCents),
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: group.settled
+                            ? theme.colorScheme.onSurfaceVariant
+                            : accent,
+                      ),
+                    ),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
         Card(
@@ -249,7 +281,8 @@ class LoanTile extends StatelessWidget {
             ),
             const SizedBox(height: 2),
             Text(
-              'Lent ${friendlyDate(loan.loan.lentOn)} · '
+              '${loan.loan.direction.pastVerb} '
+              '${friendlyDate(loan.loan.lentOn)} · '
               'of ${Money.format(total)}',
               style: theme.textTheme.bodySmall?.copyWith(color: grey),
             ),
@@ -264,24 +297,22 @@ class LoanTile extends StatelessWidget {
               ),
             ],
             const SizedBox(height: 10),
-            Row(
+            // A Wrap moves the due date to the next line when it won't fit.
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 LoanStatusPill(status),
-                if (note != null) ...[
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      note,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: status == LoanStatus.overdue
-                            ? colors.expense
-                            : grey,
-                      ),
+                if (note != null)
+                  Text(
+                    note,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: status == LoanStatus.overdue
+                          ? colors.expense
+                          : grey,
                     ),
                   ),
-                ],
               ],
             ),
           ],
@@ -291,9 +322,11 @@ class LoanTile extends StatelessWidget {
   }
 }
 
-/// Shown when there are no loans yet, with a button to add the first one.
+/// Shown when one side has no loans yet, with a button to add the first one.
 class NoLoansCard extends StatelessWidget {
-  const NoLoansCard({super.key});
+  const NoLoansCard({super.key, required this.direction});
+
+  final LoanDirection direction;
 
   @override
   Widget build(BuildContext context) {
@@ -309,15 +342,11 @@ class NoLoansCard extends StatelessWidget {
               color: theme.colorScheme.primary,
             ),
             const SizedBox(height: 8),
-            const Text(
-              'Lent money to a friend? Add it here to see who still owes '
-              'you, and record each time they pay you back.',
-              textAlign: TextAlign.center,
-            ),
+            Text(direction.emptyMessage, textAlign: TextAlign.center),
             const SizedBox(height: 12),
             FilledButton.tonal(
-              onPressed: () => showLoanFormSheet(context),
-              child: const Text('Lend money'),
+              onPressed: () => showLoanFormSheet(context, direction: direction),
+              child: Text(direction.addButton),
             ),
           ],
         ),
