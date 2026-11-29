@@ -23,7 +23,7 @@ const _partMask = '₱ ••••';
 /// minus what you still owe. So lending money doesn't look like losing it, and
 /// borrowing doesn't look like gaining it. While money is owed either way, a
 /// slim strip shows the parts. Otherwise the card is just the total and how
-/// many accounts it is across.
+/// many accounts it is across. Each part, and that line, opens its page.
 ///
 /// The amounts start hidden. The eye at the top right shows and hides them.
 class NetWorthCard extends ConsumerWidget {
@@ -40,11 +40,13 @@ class NetWorthCard extends ConsumerWidget {
     final inAccounts = netWorthCents(accounts, balances);
     final owedToYou = totalRemainingCents(loans, LoanDirection.lent);
     final youOwe = totalRemainingCents(loans, LoanDirection.borrowed);
+    final nothingOwed = owedToYou == 0 && youOwe == 0;
     const onCard = Colors.white;
 
     return Container(
-      // Less room at the top and right: the eye button brings its own.
-      padding: const EdgeInsets.fromLTRB(20, 8, 8, 16),
+      // Less room at the top and right: the eye button brings its own. So
+      // does the tall "Across N accounts" line at the bottom.
+      padding: EdgeInsets.fromLTRB(20, 8, 8, nothingOwed ? 8 : 16),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
         gradient: const LinearGradient(
@@ -74,16 +76,9 @@ class NetWorthCard extends ConsumerWidget {
                     ),
                   ),
                 ),
-                if (owedToYou == 0 && youOwe == 0) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    'Across ${accounts.length} '
-                    '${accounts.length == 1 ? 'account' : 'accounts'}',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: onCard.withValues(alpha: 0.8),
-                    ),
-                  ),
-                ] else ...[
+                if (nothingOwed)
+                  _AcrossAccounts(count: accounts.length)
+                else ...[
                   const SizedBox(height: 12),
                   _Breakdown(inAccounts: inAccounts, loans: loans),
                 ],
@@ -171,9 +166,48 @@ class _FitToWidth extends StatelessWidget {
   }
 }
 
+/// "Across 2 accounts", shown when nothing is owed either way. Tapping it
+/// opens the Accounts page.
+class _AcrossAccounts extends StatelessWidget {
+  const _AcrossAccounts({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final soft = Colors.white.withValues(alpha: 0.8);
+
+    // A see-through Material, so the tap ripple is drawn on top of the card's
+    // green instead of being hidden under it.
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        onTap: () => context.go('/accounts'),
+        borderRadius: BorderRadius.circular(12),
+        child: ConstrainedBox(
+          // Tall enough to tap comfortably.
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Row(
+            children: [
+              Flexible(
+                child: Text(
+                  'Across $count ${count == 1 ? 'account' : 'accounts'}',
+                  style: Theme.of(context).textTheme.bodyMedium
+                      ?.copyWith(color: soft),
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, size: 18, color: soft),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// The parts of net worth in one slim, see-through strip: what is in the
 /// accounts, then a column for each side (owed to you, you owe) that still has
-/// money to be paid.
+/// money to be paid. Tapping a column opens its page.
 class _Breakdown extends ConsumerWidget {
   const _Breakdown({required this.inAccounts, required this.loans});
 
@@ -189,7 +223,11 @@ class _Breakdown extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final columns = [
-      _StripColumn(label: 'Accounts', cents: inAccounts),
+      _StripColumn(
+        label: 'Accounts',
+        cents: inAccounts,
+        onTap: () => context.go('/accounts'),
+      ),
       for (final side in LoanDirection.values)
         if (totalRemainingCents(loans, side) > 0)
           _StripColumn(
@@ -227,14 +265,14 @@ class _Breakdown extends ConsumerWidget {
   }
 }
 
-/// One part of the strip: a label and an amount. With [onTap] it also shows an
-/// arrow and can be pressed.
+/// One part of the strip: a label with an arrow, and an amount. The whole
+/// column can be pressed.
 class _StripColumn extends StatelessWidget {
   const _StripColumn({
     required this.label,
     required this.cents,
+    required this.onTap,
     this.overdue = 0,
-    this.onTap,
   });
 
   final String label;
@@ -242,7 +280,7 @@ class _StripColumn extends StatelessWidget {
 
   /// How many loans are overdue, shown as an amber note (0 = no note).
   final int overdue;
-  final VoidCallback? onTap;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -266,8 +304,7 @@ class _StripColumn extends StatelessWidget {
                     maxLines: 1,
                     style: theme.textTheme.labelMedium?.copyWith(color: soft),
                   ),
-                  if (onTap != null)
-                    Icon(Icons.chevron_right_rounded, size: 14, color: soft),
+                  Icon(Icons.chevron_right_rounded, size: 14, color: soft),
                 ],
               ),
             ),

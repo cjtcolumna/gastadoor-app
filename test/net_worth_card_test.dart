@@ -120,6 +120,10 @@ void main() {
           ),
         ),
         GoRoute(path: '/loans', builder: (_, _) => const Text('Loans page')),
+        GoRoute(
+          path: '/accounts',
+          builder: (_, _) => const Text('Accounts page'),
+        ),
       ],
     );
     await tester.pumpWidget(
@@ -236,14 +240,6 @@ void main() {
       await tester.tap(find.text('Owed to you'));
       await tester.pumpAndSettle();
       expect(find.text('Loans page'), findsOneWidget);
-    });
-
-    testWidgets('the "Accounts" column is not a button', (tester) async {
-      await pumpCard(tester, loans: [owed('a', 'Mark', 100000)]);
-      await tester.tap(find.text('Accounts'));
-      await tester.pumpAndSettle();
-      expect(find.text('Loans page'), findsNothing);
-      expect(find.text('Net worth'), findsOneWidget);
     });
 
     testWidgets('fits on a narrow phone, even with huge amounts', (
@@ -432,6 +428,57 @@ void main() {
         expect(find.text('You owe'), findsOneWidget);
       });
     }
+  });
+
+  group('opening the Accounts page', () {
+    Future<void> tapAndExpectAccounts(WidgetTester tester, String text) async {
+      await tester.tap(find.text(text));
+      await tester.pumpAndSettle();
+      expect(find.text('Accounts page'), findsOneWidget);
+    }
+
+    testWidgets('from the "Accounts" column', (tester) async {
+      await pumpCard(tester, loans: [owed('a', 'Mark', 100000)]);
+      await tapAndExpectAccounts(tester, 'Accounts');
+    });
+
+    testWidgets('from the column while amounts are hidden', (tester) async {
+      await pumpCard(
+        tester,
+        loans: [borrowed('a', 'Mark', 100000)],
+        reveal: false,
+      );
+      await tapAndExpectAccounts(tester, 'Accounts');
+    });
+
+    testWidgets('from "Across 2 accounts" when nothing is owed', (
+      tester,
+    ) async {
+      await pumpCard(tester, reveal: false);
+      await tapAndExpectAccounts(tester, 'Across 2 accounts');
+    });
+
+    testWidgets('that line is tall enough to tap, and the card stays short', (
+      tester,
+    ) async {
+      await pumpCard(tester);
+
+      final tapArea = find.ancestor(
+        of: find.text('Across 2 accounts'),
+        matching: find.byType(InkWell),
+      );
+      expect(tester.getSize(tapArea).height, greaterThanOrEqualTo(44));
+      expect(tester.getSize(find.byType(NetWorthCard)).height, lessThan(160));
+    });
+
+    testWidgets('that line fits a 320px phone with text twice as big', (
+      tester,
+    ) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pumpCard(tester, width: 320);
+      expect(tester.takeException(), isNull);
+    });
   });
 
   group('hiding the amounts', () {

@@ -284,6 +284,10 @@ class _AccountsSection extends ConsumerWidget {
                           balances.value ?? const {},
                         ),
                         subtitle: groupSubtitle(group),
+                        // The same arrow and page as on the Accounts tab.
+                        showChevron: true,
+                        onTap: () =>
+                            context.go('/accounts/${group.account.id}'),
                       ),
                   ],
                 ),
