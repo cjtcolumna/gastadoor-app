@@ -47,10 +47,12 @@ LoanWithPayments owed(
   int cents, {
   int paid = 0,
   DateTime? dueOn,
+  LoanDirection direction = LoanDirection.lent,
 }) => LoanWithPayments(
   Loan(
     id: id,
     userId: 'u',
+    direction: direction,
     person: person,
     amountCents: cents,
     lentOn: DateTime(2026, 10, 1),
@@ -68,7 +70,24 @@ LoanWithPayments owed(
   ],
 );
 
-/// The green card at the top of Home: accounts plus money owed to you.
+/// A loan YOU have to pay back.
+LoanWithPayments borrowed(
+  String id,
+  String person,
+  int cents, {
+  int paid = 0,
+  DateTime? dueOn,
+}) => owed(
+  id,
+  person,
+  cents,
+  paid: paid,
+  dueOn: dueOn,
+  direction: LoanDirection.borrowed,
+);
+
+/// The green card at the top of Home: accounts, plus money owed to you, minus
+/// money you owe.
 void main() {
   // GoTyme ₱5,000.00 + Cash ₱100.00 = ₱5,100.00 in accounts.
   const balances = {'gotyme': 500000, 'cash': 10000};
@@ -247,6 +266,149 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text('Owed to you'), findsOneWidget);
       expect(find.text('1 overdue'), findsOneWidget);
+    });
+  });
+
+  group('you owe someone', () {
+    /// Which side the Loans page would open on.
+    LoanDirection sideShown(WidgetTester tester) =>
+        ProviderScope.containerOf(tester.element(find.text('Loans page')))
+            .read(loanSideProvider);
+
+    testWidgets('what you owe is taken off net worth', (tester) async {
+      await pumpCard(
+        tester,
+        loans: [borrowed('a', 'Mark', 100000, paid: 25000)], // ₱750.00 left
+      );
+      // ₱5,100.00 in accounts - ₱750.00 you owe.
+      expect(find.text('₱4,350.00'), findsOneWidget);
+      expect(find.text('In 2 accounts'), findsOneWidget);
+      expect(find.text('₱5,100.00'), findsOneWidget);
+      expect(find.text('You owe'), findsOneWidget);
+      expect(find.text('₱750.00'), findsOneWidget);
+      expect(find.text('Owed to you'), findsNothing);
+    });
+
+    testWidgets('borrowing money does not make net worth go up', (
+      tester,
+    ) async {
+      // ₱1,000.00 borrowed into GoTyme, on top of ₱6,000.00.
+      await pumpCard(
+        tester,
+        accountBalances: {'gotyme': 690000, 'cash': 10000},
+        loans: [borrowed('a', 'Mark', 100000)],
+      );
+      expect(find.text('₱6,000.00'), findsOneWidget); // net worth
+      expect(find.text('₱7,000.00'), findsOneWidget); // in accounts
+      expect(find.text('₱1,000.00'), findsOneWidget); // you owe
+    });
+
+    testWidgets('paying it back does not make net worth drop', (tester) async {
+      // ₱400.00 of it paid back from GoTyme.
+      await pumpCard(
+        tester,
+        accountBalances: {'gotyme': 650000, 'cash': 10000},
+        loans: [borrowed('a', 'Mark', 100000, paid: 40000)],
+      );
+      expect(find.text('₱6,000.00'), findsOneWidget); // unchanged
+      expect(find.text('₱6,600.00'), findsOneWidget);
+      expect(find.text('₱600.00'), findsOneWidget);
+    });
+
+    testWidgets('net worth can go below zero', (tester) async {
+      await pumpCard(
+        tester,
+        accounts: const [gotyme],
+        accountBalances: {'gotyme': 100000},
+        loans: [borrowed('a', 'Bank', 500000)],
+      );
+      expect(find.text('-₱4,000.00'), findsOneWidget);
+    });
+
+    testWidgets('with both sides, accounts sit above the two loan chips', (
+      tester,
+    ) async {
+      await pumpCard(
+        tester,
+        loans: [owed('a', 'Ana', 100000), borrowed('b', 'Mark', 30000)],
+      );
+      // ₱5,100.00 + ₱1,000.00 - ₱300.00.
+      expect(find.text('₱5,800.00'), findsOneWidget);
+      expect(find.text('₱1,000.00'), findsOneWidget);
+      expect(find.text('₱300.00'), findsOneWidget);
+
+      double top(String text) => tester.getTopLeft(find.text(text)).dy;
+      expect(top('In 2 accounts'), lessThan(top('Owed to you')));
+      expect(top('Owed to you'), top('You owe'));
+    });
+
+    testWidgets('a side that is all paid back has no chip', (tester) async {
+      await pumpCard(
+        tester,
+        loans: [
+          owed('a', 'Ana', 100000, paid: 100000),
+          borrowed('b', 'Mark', 30000),
+        ],
+      );
+      expect(find.text('You owe'), findsOneWidget);
+      expect(find.text('Owed to you'), findsNothing);
+    });
+
+    testWidgets('each chip counts only its own overdue loans', (tester) async {
+      final past = DateTime(2020, 1, 1);
+      await pumpCard(
+        tester,
+        loans: [
+          owed('a', 'Ana', 100000, dueOn: past),
+          owed('b', 'Leo', 100000, dueOn: past),
+          borrowed('c', 'Mark', 30000, dueOn: past),
+        ],
+      );
+      expect(find.text('2 overdue'), findsOneWidget);
+      expect(find.text('1 overdue'), findsOneWidget);
+    });
+
+    testWidgets('tapping "You owe" opens Loans on that side', (tester) async {
+      await pumpCard(tester, loans: [borrowed('a', 'Mark', 100000)]);
+      await tester.tap(find.text('You owe'));
+      await tester.pumpAndSettle();
+      expect(sideShown(tester), LoanDirection.borrowed);
+    });
+
+    testWidgets('tapping "Owed to you" switches back to that side', (
+      tester,
+    ) async {
+      await pumpCard(
+        tester,
+        loans: [owed('a', 'Ana', 100000), borrowed('b', 'Mark', 30000)],
+      );
+      // As if "You owe" was the last side looked at.
+      ProviderScope.containerOf(tester.element(find.text('Net worth')))
+          .read(loanSideProvider.notifier)
+          .show(LoanDirection.borrowed);
+
+      await tester.tap(find.text('Owed to you'));
+      await tester.pumpAndSettle();
+      expect(sideShown(tester), LoanDirection.lent);
+    });
+
+    testWidgets('three chips fit a 320px phone with text twice as big', (
+      tester,
+    ) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final past = DateTime(2020, 1, 1);
+      await pumpCard(
+        tester,
+        width: 320,
+        accountBalances: {'gotyme': 987654321, 'cash': 123456789},
+        loans: [
+          owed('a', 'Ana', 555555555, dueOn: past),
+          borrowed('b', 'Mark', 999999999, dueOn: past),
+        ],
+      );
+      expect(tester.takeException(), isNull);
+      expect(find.text('You owe'), findsOneWidget);
     });
   });
 

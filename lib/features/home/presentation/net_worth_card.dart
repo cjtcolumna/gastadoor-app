@@ -9,13 +9,15 @@ import '../../accounts/domain/balances.dart';
 import '../../loans/data/loans_provider.dart';
 import '../../loans/domain/loan.dart';
 import '../../loans/domain/loan_summary.dart';
+import '../../loans/presentation/loan_words.dart';
 
 /// The green card at the top of Home.
 ///
-/// Net worth is what is in your accounts plus what people still owe you, so
-/// lending money doesn't look like losing it. While someone owes you, two
-/// small chips show the two parts. When nobody does, the card is just the
-/// total and how many accounts it is across.
+/// Net worth is what is in your accounts, plus what people still owe you,
+/// minus what you still owe. So lending money doesn't look like losing it, and
+/// borrowing doesn't look like gaining it. While money is owed either way,
+/// small chips show the parts. Otherwise the card is just the total and how
+/// many accounts it is across.
 class NetWorthCard extends ConsumerWidget {
   const NetWorthCard({super.key});
 
@@ -28,7 +30,8 @@ class NetWorthCard extends ConsumerWidget {
     final loans = ref.watch(loansProvider).value ?? const [];
 
     final inAccounts = netWorthCents(accounts, balances);
-    final owed = totalRemainingCents(loans, LoanDirection.lent);
+    final owedToYou = totalRemainingCents(loans, LoanDirection.lent);
+    final youOwe = totalRemainingCents(loans, LoanDirection.borrowed);
     final accountsWord =
         '${accounts.length} '
         '${accounts.length == 1 ? 'account' : 'accounts'}';
@@ -58,7 +61,7 @@ class NetWorthCard extends ConsumerWidget {
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: Text(
-              Money.format(inAccounts + owed),
+              Money.format(inAccounts + owedToYou - youOwe),
               style: theme.textTheme.displaySmall?.copyWith(
                 color: onCard,
                 fontWeight: FontWeight.w700,
@@ -67,7 +70,7 @@ class NetWorthCard extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 4),
-          if (owed == 0)
+          if (owedToYou == 0 && youOwe == 0)
             Text(
               'Across $accountsWord',
               style: theme.textTheme.bodyMedium?.copyWith(
@@ -76,30 +79,83 @@ class NetWorthCard extends ConsumerWidget {
             )
           else ...[
             const SizedBox(height: 10),
-            // Both chips are as tall as the taller one.
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    child: _HeroChip(
-                      label: 'In $accountsWord',
-                      cents: inAccounts,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _HeroChip(
-                      label: 'Owed to you',
-                      cents: owed,
-                      overdue: overdueCount(loans, LoanDirection.lent),
-                      onTap: () => context.go('/loans'),
-                    ),
-                  ),
-                ],
-              ),
+            _Breakdown(
+              accountsLabel: 'In $accountsWord',
+              inAccounts: inAccounts,
+              loans: loans,
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// The parts of net worth, as chips: what is in the accounts, and a chip for
+/// each side (owed to you, you owe) that still has money to be paid.
+class _Breakdown extends ConsumerWidget {
+  const _Breakdown({
+    required this.accountsLabel,
+    required this.inAccounts,
+    required this.loans,
+  });
+
+  final String accountsLabel;
+  final int inAccounts;
+  final List<LoanWithPayments> loans;
+
+  /// Opens the Loans page on the side that was tapped.
+  void _openLoans(BuildContext context, WidgetRef ref, LoanDirection side) {
+    ref.read(loanSideProvider.notifier).show(side);
+    context.go('/loans');
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final accountsChip = _HeroChip(label: accountsLabel, cents: inAccounts);
+    final loanChips = [
+      for (final side in LoanDirection.values)
+        if (totalRemainingCents(loans, side) > 0)
+          _HeroChip(
+            label: side.label,
+            cents: totalRemainingCents(loans, side),
+            overdue: overdueCount(loans, side),
+            onTap: () => _openLoans(context, ref, side),
+          ),
+    ];
+
+    // One loan chip fits next to the accounts chip. Three in a row won't fit
+    // a phone, so with two, the accounts chip gets a row of its own.
+    if (loanChips.length == 1) {
+      return _ChipPair(accountsChip, loanChips.single);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        accountsChip,
+        const SizedBox(height: 10),
+        _ChipPair(loanChips.first, loanChips.last),
+      ],
+    );
+  }
+}
+
+/// Two chips side by side, both as tall as the taller one.
+class _ChipPair extends StatelessWidget {
+  const _ChipPair(this.left, this.right);
+
+  final Widget left;
+  final Widget right;
+
+  @override
+  Widget build(BuildContext context) {
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: left),
+          const SizedBox(width: 10),
+          Expanded(child: right),
         ],
       ),
     );
