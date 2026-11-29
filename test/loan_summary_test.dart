@@ -8,9 +8,11 @@ Loan loan(
   int cents, {
   DateTime? lentOn,
   DateTime? dueOn,
+  LoanDirection direction = LoanDirection.lent,
 }) => Loan(
   id: id,
   userId: 'u',
+  direction: direction,
   person: person,
   amountCents: cents,
   lentOn: lentOn ?? DateTime(2026, 10, 1),
@@ -109,11 +111,11 @@ void main() {
           [pay('e', 100)],
         ), // partly paid but still overdue
       ];
-      expect(overdueCount(loans, today: today), 2);
+      expect(overdueCount(loans, LoanDirection.lent, today: today), 2);
     });
 
     test('is 0 for no loans', () {
-      expect(overdueCount(const [], today: today), 0);
+      expect(overdueCount(const [], LoanDirection.lent, today: today), 0);
     });
   });
 
@@ -172,28 +174,103 @@ void main() {
 
     test('the total owed adds up what is left on every loan', () {
       expect(
-        totalOwedCents([mark1, mark2, ana, joy]),
+        totalRemainingCents([mark1, mark2, ana, joy], LoanDirection.lent),
         600000 + 200000 + 900000,
       );
-      expect(totalOwedCents(const []), 0);
+      expect(totalRemainingCents(const [], LoanDirection.lent), 0);
     });
 
     test('the same person is grouped, ignoring case and spaces', () {
-      final groups = groupByPerson([mark1, mark2]);
+      final groups = groupByPerson([mark1, mark2], LoanDirection.lent);
       expect(groups, hasLength(1));
       expect(groups.single.person, 'Mark');
       expect(groups.single.owedCents, 800000);
     });
 
     test('newest loan first inside a person', () {
-      final loans = groupByPerson([mark1, mark2]).single.loans;
+      final loans = groupByPerson([
+        mark1,
+        mark2,
+      ], LoanDirection.lent).single.loans;
       expect(loans.map((l) => l.loan.id), ['b', 'a']);
     });
 
     test('who owes most comes first, and settled people go last', () {
-      final groups = groupByPerson([ana, mark1, mark2, joy]);
+      final groups = groupByPerson([
+        ana,
+        mark1,
+        mark2,
+        joy,
+      ], LoanDirection.lent);
       expect(groups.map((g) => g.person), ['Joy', 'Mark', 'Ana']);
       expect(groups.last.settled, isTrue);
+    });
+  });
+
+  group('lent and borrowed never mix', () {
+    final past = DateTime(2026, 10, 5);
+    // Mark owes you ₱10.00, and you owe Mark ₱3.00 (₱4.00 minus ₱1.00 paid).
+    final markOwesYou = LoanWithPayments(
+      loan('a', 'Mark', 1000, dueOn: past),
+      const [],
+    );
+    final youOweMark = LoanWithPayments(
+      loan('b', 'mark', 400, dueOn: past, direction: LoanDirection.borrowed),
+      [pay('b', 100)],
+    );
+    final youOweBank = LoanWithPayments(
+      loan('c', 'Bank', 5000, direction: LoanDirection.borrowed),
+      const [],
+    );
+    final all = [markOwesYou, youOweMark, youOweBank];
+
+    test('loansIn keeps only one direction', () {
+      expect(loansIn(all, LoanDirection.lent).map((l) => l.loan.id), ['a']);
+      expect(loansIn(all, LoanDirection.borrowed).map((l) => l.loan.id), [
+        'b',
+        'c',
+      ]);
+    });
+
+    test('each direction has its own total', () {
+      expect(totalRemainingCents(all, LoanDirection.lent), 1000);
+      expect(totalRemainingCents(all, LoanDirection.borrowed), 300 + 5000);
+    });
+
+    test('each direction counts its own overdue loans', () {
+      expect(overdueCount(all, LoanDirection.lent, today: today), 1);
+      expect(overdueCount(all, LoanDirection.borrowed, today: today), 1);
+    });
+
+    test('the same name on both sides is not netted off', () {
+      final theirs = groupByPerson(all, LoanDirection.lent);
+      expect(theirs.map((g) => (g.person, g.owedCents)), [('Mark', 1000)]);
+
+      final yours = groupByPerson(all, LoanDirection.borrowed);
+      expect(yours.map((g) => (g.person, g.owedCents)), [
+        ('Bank', 5000),
+        ('mark', 300),
+      ]);
+    });
+  });
+
+  group('reading a loan from the database', () {
+    Map<String, dynamic> row([String? direction]) => {
+      'id': 'a',
+      'user_id': 'u',
+      'direction': ?direction,
+      'person': 'Mark',
+      'amount_cents': 1000,
+      'lent_on': '2026-10-01',
+    };
+
+    test('reads both directions', () {
+      expect(Loan.fromJson(row('lent')).direction, LoanDirection.lent);
+      expect(Loan.fromJson(row('borrowed')).direction, LoanDirection.borrowed);
+    });
+
+    test('a row with no direction counts as lent', () {
+      expect(Loan.fromJson(row()).direction, LoanDirection.lent);
     });
   });
 }

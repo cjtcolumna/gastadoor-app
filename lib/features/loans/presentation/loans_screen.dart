@@ -9,6 +9,7 @@ import '../../../core/widgets/error_view.dart';
 import '../../../core/widgets/screen_padding.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../data/loans_provider.dart';
+import '../domain/loan.dart';
 import '../domain/loan_summary.dart';
 import 'loan_form_sheet.dart';
 import 'loan_status_pill.dart';
@@ -41,7 +42,7 @@ class LoansScreen extends ConsumerWidget {
             if (items.isEmpty)
               const NoLoansCard()
             else
-              for (final group in groupByPerson(items)) ...[
+              for (final group in groupByPerson(items, LoanDirection.lent)) ...[
                 _PersonSection(group: group),
                 const SizedBox(height: 20),
               ],
@@ -69,7 +70,10 @@ class _OwedCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = context.appColors;
-    final people = groupByPerson(items).where((g) => !g.settled).length;
+    final people = groupByPerson(
+      items,
+      LoanDirection.lent,
+    ).where((g) => !g.settled).length;
 
     return Card(
       color: colors.incomeSoft,
@@ -99,7 +103,9 @@ class _OwedCard extends StatelessWidget {
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
                     child: Text(
-                      Money.format(totalOwedCents(items)),
+                      Money.format(
+                        totalRemainingCents(items, LoanDirection.lent),
+                      ),
                       style: theme.textTheme.headlineMedium?.copyWith(
                         fontWeight: FontWeight.w800,
                         color: colors.income,

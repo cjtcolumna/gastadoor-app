@@ -7,6 +7,7 @@ import '../../../core/utils/money.dart';
 import '../../accounts/data/accounts_provider.dart';
 import '../../accounts/domain/balances.dart';
 import '../../loans/data/loans_provider.dart';
+import '../../loans/domain/loan.dart';
 import '../../loans/domain/loan_summary.dart';
 
 /// The green card at the top of Home.
@@ -27,7 +28,7 @@ class NetWorthCard extends ConsumerWidget {
     final loans = ref.watch(loansProvider).value ?? const [];
 
     final inAccounts = netWorthCents(accounts, balances);
-    final owed = totalOwedCents(loans);
+    final owed = totalRemainingCents(loans, LoanDirection.lent);
     final accountsWord =
         '${accounts.length} '
         '${accounts.length == 1 ? 'account' : 'accounts'}';
@@ -91,7 +92,7 @@ class NetWorthCard extends ConsumerWidget {
                     child: _HeroChip(
                       label: 'Owed to you',
                       cents: owed,
-                      overdue: overdueCount(loans),
+                      overdue: overdueCount(loans, LoanDirection.lent),
                       onTap: () => context.go('/loans'),
                     ),
                   ),

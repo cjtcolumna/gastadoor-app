@@ -115,6 +115,7 @@ class _LoanFormSheetState extends ConsumerState<LoanFormSheet> {
       final existing = widget.existing;
       if (existing == null) {
         await loans.add(
+          direction: LoanDirection.lent,
           person: person,
           amountCents: Money.parseToCents(_amountController.text)!,
           lentOn: _lentOn,
@@ -158,7 +159,10 @@ class _LoanFormSheetState extends ConsumerState<LoanFormSheet> {
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     final existing = widget.existing;
     final recent = [
-      for (final group in groupByPerson(ref.watch(loansProvider).value ?? []))
+      for (final group in groupByPerson(
+        ref.watch(loansProvider).value ?? [],
+        LoanDirection.lent,
+      ))
         group.person,
     ].take(6).toList();
 

@@ -15,7 +15,8 @@ import 'package:gastadoor/features/loans/presentation/loan_payment_sheet.dart';
 import 'package:gastadoor/features/loans/presentation/loan_status_pill.dart';
 import 'package:gastadoor/features/loans/presentation/loans_screen.dart';
 
-/// What the screens asked to lend: person, cents, account id (null = none).
+/// A new loan the screens asked to save: person, cents, account id (null =
+/// none).
 typedef Lent = (String, int, String?);
 
 /// What the screens asked to record: loan id, cents, account id.
@@ -29,18 +30,25 @@ class FakeLoansNotifier extends LoansNotifier {
   final lent = <Lent>[];
   final repaid = <Repaid>[];
 
+  /// The direction of each loan in [lent], in the same order.
+  final directions = <LoanDirection>[];
+
   @override
   Future<List<LoanWithPayments>> build() async => start;
 
   @override
   Future<void> add({
+    required LoanDirection direction,
     required String person,
     required int amountCents,
     required DateTime lentOn,
     DateTime? dueOn,
     String? note,
     String? accountId,
-  }) async => lent.add((person, amountCents, accountId));
+  }) async {
+    directions.add(direction);
+    lent.add((person, amountCents, accountId));
+  }
 
   @override
   Future<void> addPayment({

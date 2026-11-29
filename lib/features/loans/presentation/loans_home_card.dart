@@ -7,6 +7,7 @@ import '../../../core/utils/money.dart';
 import '../../../core/widgets/error_view.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../data/loans_provider.dart';
+import '../domain/loan.dart';
 import '../domain/loan_summary.dart';
 import 'loans_screen.dart';
 
@@ -65,7 +66,10 @@ class _OwedToYouCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = context.appColors;
-    final people = groupByPerson(items).where((g) => !g.settled).length;
+    final people = groupByPerson(
+      items,
+      LoanDirection.lent,
+    ).where((g) => !g.settled).length;
 
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -84,7 +88,7 @@ class _OwedToYouCard extends StatelessWidget {
               : 'From $people ${people == 1 ? 'person' : 'people'}',
         ),
         trailing: Text(
-          Money.format(totalOwedCents(items)),
+          Money.format(totalRemainingCents(items, LoanDirection.lent)),
           style: theme.textTheme.titleMedium?.copyWith(
             fontWeight: FontWeight.w700,
             color: colors.income,

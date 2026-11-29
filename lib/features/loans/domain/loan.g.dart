@@ -9,6 +9,9 @@ part of 'loan.dart';
 _Loan _$LoanFromJson(Map<String, dynamic> json) => _Loan(
   id: json['id'] as String,
   userId: json['user_id'] as String,
+  direction:
+      $enumDecodeNullable(_$LoanDirectionEnumMap, json['direction']) ??
+      LoanDirection.lent,
   person: json['person'] as String,
   amountCents: (json['amount_cents'] as num).toInt(),
   lentOn: DateTime.parse(json['lent_on'] as String),
@@ -25,6 +28,7 @@ _Loan _$LoanFromJson(Map<String, dynamic> json) => _Loan(
 Map<String, dynamic> _$LoanToJson(_Loan instance) => <String, dynamic>{
   'id': instance.id,
   'user_id': instance.userId,
+  'direction': _$LoanDirectionEnumMap[instance.direction]!,
   'person': instance.person,
   'amount_cents': instance.amountCents,
   'lent_on': instance.lentOn.toIso8601String(),
@@ -32,6 +36,11 @@ Map<String, dynamic> _$LoanToJson(_Loan instance) => <String, dynamic>{
   'note': instance.note,
   'account_id': instance.accountId,
   'created_at': instance.createdAt?.toIso8601String(),
+};
+
+const _$LoanDirectionEnumMap = {
+  LoanDirection.lent: 'lent',
+  LoanDirection.borrowed: 'borrowed',
 };
 
 _LoanPayment _$LoanPaymentFromJson(Map<String, dynamic> json) => _LoanPayment(
