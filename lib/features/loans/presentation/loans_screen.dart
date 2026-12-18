@@ -53,10 +53,7 @@ class LoansScreen extends ConsumerWidget {
               if (groups.isEmpty)
                 NoLoansCard(direction: side)
               else
-                for (final group in groups) ...[
-                  _PersonSection(group: group, direction: side),
-                  const SizedBox(height: 20),
-                ],
+                _PeopleCard(groups: groups, direction: side),
             ],
           );
         },
@@ -141,10 +138,35 @@ class _TotalCard extends StatelessWidget {
   }
 }
 
-/// One person: a letter circle, their name and total, then a row for each
-/// loan.
-class _PersonSection extends StatelessWidget {
-  const _PersonSection({required this.group, required this.direction});
+/// Everyone on this side, one slim row each. A person with many loans takes
+/// no more room than one with a single loan: their loans are on their own
+/// page, one tap away.
+class _PeopleCard extends StatelessWidget {
+  const _PeopleCard({required this.groups, required this.direction});
+
+  final List<PersonLoans> groups;
+  final LoanDirection direction;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          for (final (i, group) in groups.indexed) ...[
+            if (i > 0) const Divider(height: 1),
+            _PersonRow(group: group, direction: direction),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// One person: a letter circle, their name, how many loans (and how many are
+/// overdue), and what is left. Tapping it opens their loans.
+class _PersonRow extends StatelessWidget {
+  const _PersonRow({required this.group, required this.direction});
 
   final PersonLoans group;
   final LoanDirection direction;
@@ -153,80 +175,103 @@ class _PersonSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = context.appColors;
-    // The app's green for what is owed to you, red for what you owe.
-    final accent = direction == LoanDirection.lent
-        ? theme.colorScheme.primary
-        : colors.expense;
-    final name = group.person;
+    final grey = theme.colorScheme.onSurfaceVariant;
+    final overdue = group.overdueCount();
+
+    return InkWell(
+      // This screen can be opened from Home (/loans) or More (/more/loans), so
+      // add the person to whichever address it is on, like LoanTile does. The
+      // side is part of the address, so a refresh in the browser keeps it.
+      onTap: () => context.go(
+        '${GoRouterState.of(context).uri.path}'
+        '/person/${direction.name}/${Uri.encodeComponent(group.key)}',
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+        // LayoutBuilder tells us how wide the row is, so the total can be
+        // limited to a part of it.
+        child: LayoutBuilder(
+          builder: (context, row) => Row(
+            children: [
+              PersonAvatar(name: group.person, direction: direction),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      group.person,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleMedium,
+                    ),
+                    Text(
+                      loanCountLine(group.loans.length, overdue),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: overdue > 0 ? colors.expense : grey,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              // A big total shrinks instead of pushing off the screen.
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: row.maxWidth * 0.5),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    group.settled
+                        ? 'All paid back'
+                        : direction.personTotal(group.owedCents),
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: group.settled ? grey : direction.accent(context),
+                    ),
+                  ),
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: grey),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A circle with the first letter of a person's name, like the profile in
+/// Settings.
+class PersonAvatar extends StatelessWidget {
+  const PersonAvatar({
+    super.key,
+    required this.name,
+    required this.direction,
+    this.radius = 16,
+    this.backgroundColor,
+  });
+
+  final String name;
+  final LoanDirection direction;
+  final double radius;
+
+  /// The circle's fill. Defaults to the pale green or red of [direction].
+  final Color? backgroundColor;
+
+  @override
+  Widget build(BuildContext context) {
     final initial = name.isEmpty
         ? '?'
         : String.fromCharCode(name.runes.first).toUpperCase();
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-          // LayoutBuilder tells us how wide the row is, so the total can be
-          // limited to a part of it.
-          child: LayoutBuilder(
-            builder: (context, row) => Row(
-              children: [
-                // A letter circle, like the profile in Settings.
-                CircleAvatar(
-                  radius: 16,
-                  backgroundColor: direction.softColor(colors),
-                  foregroundColor: accent,
-                  child: Text(
-                    initial,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleMedium,
-                  ),
-                ),
-                // A big total shrinks instead of pushing off the screen.
-                ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: row.maxWidth * 0.55),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      group.settled
-                          ? 'All paid back'
-                          : direction.personTotal(group.owedCents),
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: group.settled
-                            ? theme.colorScheme.onSurfaceVariant
-                            : accent,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        Card(
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            children: [
-              for (final (i, loan) in group.loans.indexed) ...[
-                if (i > 0) const Divider(height: 1),
-                LoanTile(loan: loan),
-              ],
-            ],
-          ),
-        ),
-      ],
+    return CircleAvatar(
+      radius: radius,
+      backgroundColor:
+          backgroundColor ?? direction.softColor(context.appColors),
+      foregroundColor: direction.accent(context),
+      child: Text(
+        initial,
+        style: TextStyle(fontSize: radius * 0.875, fontWeight: FontWeight.w700),
+      ),
     );
   }
 }

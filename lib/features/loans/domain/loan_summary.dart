@@ -33,6 +33,10 @@ class LoanWithPayments {
   }
 }
 
+/// What makes two names the same person: "Mark" and "mark " match. Used to
+/// group loans, and in the address of a person's page.
+String personKey(String name) => name.trim().toLowerCase();
+
 /// All the loans going one way between you and one person.
 class PersonLoans {
   const PersonLoans(this.person, this.loans);
@@ -41,10 +45,32 @@ class PersonLoans {
   final String person;
   final List<LoanWithPayments> loans;
 
+  /// The same for "Mark" and "mark ". See [personKey].
+  String get key => personKey(person);
+
   int get owedCents => loans.fold(0, (sum, l) => sum + l.remainingCents);
 
   /// True when every one of these loans is paid back.
   bool get settled => owedCents == 0;
+
+  /// The loans that still have money to be paid, in the same order as [loans].
+  List<LoanWithPayments> get unpaid => [
+    for (final l in loans)
+      if (!l.isPaid) l,
+  ];
+
+  /// The loans that are paid back, in the same order as [loans].
+  List<LoanWithPayments> get paid => [
+    for (final l in loans)
+      if (l.isPaid) l,
+  ];
+
+  /// How many of these loans are overdue.
+  /// [today] can be passed in so tests don't depend on the real clock.
+  int overdueCount({DateTime? today}) {
+    final now = today ?? DateTime.now();
+    return loans.where((l) => l.statusOn(now) == LoanStatus.overdue).length;
+  }
 }
 
 // Money owed to you and money you owe must never be added together, so each
@@ -86,7 +112,7 @@ List<PersonLoans> groupByPerson(
 ) {
   final byKey = <String, List<LoanWithPayments>>{};
   for (final l in loansIn(loans, direction)) {
-    byKey.putIfAbsent(l.loan.person.trim().toLowerCase(), () => []).add(l);
+    byKey.putIfAbsent(personKey(l.loan.person), () => []).add(l);
   }
   final groups = [
     for (final list in byKey.values)
@@ -104,6 +130,13 @@ List<PersonLoans> groupByPerson(
         : a.person.toLowerCase().compareTo(b.person.toLowerCase());
   });
   return groups;
+}
+
+/// How many loans, for under a person's name: "1 loan", "12 loans", or
+/// "12 loans · 2 overdue".
+String loanCountLine(int count, int overdue) {
+  final loans = '$count ${count == 1 ? 'loan' : 'loans'}';
+  return overdue == 0 ? loans : '$loans · $overdue overdue';
 }
 
 /// The few words shown in a loan's colored pill.

@@ -8,8 +8,10 @@ import '../../features/auth/presentation/login_screen.dart';
 import '../../features/budgets/presentation/budget_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
 import '../../features/insights/presentation/insights_screen.dart';
+import '../../features/loans/domain/loan.dart';
 import '../../features/loans/presentation/loan_detail_screen.dart';
 import '../../features/loans/presentation/loans_screen.dart';
+import '../../features/loans/presentation/person_loans_screen.dart';
 import '../../features/more/presentation/more_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/subscriptions/presentation/subscriptions_screen.dart';
@@ -70,7 +72,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                   // Opened from Home's Subscriptions section.
                   _subscriptionsRoute(),
                   // Opened from Home's Loans section. `/loans/:id` is one loan.
-                  _loansRoute(),
+                  loansRoute(),
                   // Opened from Home's Spending section.
                   GoRoute(
                     path: 'insights',
@@ -133,7 +135,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                     builder: (context, state) => const BudgetScreen(),
                   ),
                   _subscriptionsRoute(namePrefix: 'more-'),
-                  _loansRoute(namePrefix: 'more-'),
+                  loansRoute(namePrefix: 'more-'),
                 ],
               ),
             ],
@@ -153,13 +155,36 @@ GoRoute _subscriptionsRoute({String namePrefix = ''}) => GoRoute(
   builder: (context, state) => const SubscriptionsScreen(),
 );
 
-/// The Loans list and, inside it, one loan (`:id`). Used under both Home
-/// and More, so the same screens work from either tab.
-GoRoute _loansRoute({String namePrefix = ''}) => GoRoute(
+/// The Loans list and, inside it, one person's loans
+/// (`person/lent/mark`) and one loan (`:id`). A loan can be opened from the
+/// list or from a person's page, so `:id` is under both. Used under both
+/// Home and More, so the same screens work from either tab. Public only so
+/// tests can try the real routes.
+@visibleForTesting
+GoRoute loansRoute({String namePrefix = ''}) => GoRoute(
   path: 'loans',
   name: '${namePrefix}loans',
   builder: (context, state) => const LoansScreen(),
   routes: [
+    GoRoute(
+      path: 'person/:side/:key',
+      name: '${namePrefix}loan-person',
+      builder: (context, state) => PersonLoansScreen(
+        // A wrong word in the address falls back to "owed to you".
+        side:
+            LoanDirection.values.asNameMap()[state.pathParameters['side']] ??
+            LoanDirection.lent,
+        personKey: state.pathParameters['key']!,
+      ),
+      routes: [
+        GoRoute(
+          path: ':id',
+          name: '${namePrefix}person-loan',
+          builder: (context, state) =>
+              LoanDetailScreen(loanId: state.pathParameters['id']!),
+        ),
+      ],
+    ),
     GoRoute(
       path: ':id',
       name: '${namePrefix}loan',

@@ -207,6 +207,70 @@ void main() {
     });
   });
 
+  group("one person's loans", () {
+    final partly = LoanWithPayments(loan('a', 'Mark', 1000000), [
+      pay('a', 400000),
+    ]);
+    final paidBack = LoanWithPayments(
+      loan('b', 'mark ', 200000, lentOn: DateTime(2026, 10, 5)),
+      [pay('b', 200000)],
+    );
+    final pastDue = LoanWithPayments(
+      loan(
+        'c',
+        'MARK',
+        50000,
+        lentOn: DateTime(2026, 10, 20),
+        dueOn: DateTime(2026, 10, 25),
+      ),
+      const [],
+    );
+    final mark = groupByPerson([
+      partly,
+      paidBack,
+      pastDue,
+    ], LoanDirection.lent).single;
+
+    test('personKey ignores case and spaces', () {
+      expect(personKey(' Mark '), 'mark');
+      expect(personKey('MARK'), personKey('mark'));
+      expect(personKey('Mark Lee'), isNot(personKey('Mark')));
+    });
+
+    test('a group has one key, however the name was typed', () {
+      expect(mark.loans, hasLength(3));
+      expect(mark.key, 'mark');
+    });
+
+    test('unpaid and paid back are split, newest first', () {
+      expect(mark.unpaid.map((l) => l.loan.id), ['c', 'a']);
+      expect(mark.paid.map((l) => l.loan.id), ['b']);
+    });
+
+    test('overdue loans are counted, but not on the due day', () {
+      expect(mark.overdueCount(today: today), 1);
+      expect(mark.overdueCount(today: DateTime(2026, 10, 25)), 0);
+    });
+
+    test('a loan paid back after its due date is not overdue', () {
+      final settled = PersonLoans('Mark', [
+        LoanWithPayments(
+          loan('d', 'Mark', 100000, dueOn: DateTime(2026, 10, 5)),
+          [pay('d', 100000)],
+        ),
+      ]);
+      expect(settled.overdueCount(today: today), 0);
+      expect(settled.unpaid, isEmpty);
+    });
+
+    test('the count line says how many loans, and how many are late', () {
+      expect(loanCountLine(1, 0), '1 loan');
+      expect(loanCountLine(12, 0), '12 loans');
+      expect(loanCountLine(1, 1), '1 loan · 1 overdue');
+      expect(loanCountLine(12, 2), '12 loans · 2 overdue');
+    });
+  });
+
   group('lent and borrowed never mix', () {
     final past = DateTime(2026, 10, 5);
     // Mark owes you ₱10.00, and you owe Mark ₱3.00 (₱4.00 minus ₱1.00 paid).
