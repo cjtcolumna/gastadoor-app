@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gastadoor/core/router/app_router.dart';
 import 'package:gastadoor/core/theme/app_theme.dart';
 import 'package:gastadoor/core/utils/dates.dart';
 import 'package:gastadoor/core/widgets/amount_hero_field.dart';
@@ -15,6 +16,8 @@ import 'package:gastadoor/features/loans/presentation/loan_payment_sheet.dart';
 import 'package:gastadoor/features/loans/presentation/loan_side_switch.dart';
 import 'package:gastadoor/features/loans/presentation/loan_status_pill.dart';
 import 'package:gastadoor/features/loans/presentation/loans_screen.dart';
+import 'package:gastadoor/features/loans/presentation/person_loans_screen.dart';
+import 'package:go_router/go_router.dart';
 
 /// A new loan the screens asked to save: person, cents, account id (null =
 /// none).
@@ -178,7 +181,7 @@ void main() {
       expect(find.text('All paid back'), findsOneWidget);
     });
 
-    testWidgets('every loan has a status pill, and partly paid ones a bar', (
+    testWidgets('each person is one slim row: letter, loan count, overdue', (
       tester,
     ) async {
       await pump(
@@ -195,16 +198,36 @@ void main() {
         ],
       );
 
-      expect(find.text('Partly paid'), findsOneWidget);
-      expect(find.text('Paid back'), findsOneWidget);
-      expect(find.text('Not paid yet'), findsOneWidget);
-      expect(find.text('Overdue'), findsOneWidget);
-      expect(find.textContaining('was due'), findsOneWidget);
-      // Only the partly paid loan shows how much has come back.
-      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      // The loans themselves are on each person's page, not in this list.
+      expect(find.byType(LoanTile), findsNothing);
+      expect(find.byType(LoanStatusPill), findsNothing);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(find.text('1 loan'), findsNWidgets(3));
+      expect(find.text('1 loan · 1 overdue'), findsOneWidget);
       // A letter circle for each person.
       expect(find.text('M'), findsOneWidget);
       expect(find.text('K'), findsOneWidget);
+    });
+
+    testWidgets('a person with many loans is still just one row', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        const LoansScreen(),
+        loans: [
+          for (var i = 0; i < 12; i++)
+            LoanWithPayments(loan('m$i', 'Mark', 100000), const []),
+          LoanWithPayments(loan('a', 'Ana', 50000), const []),
+        ],
+      );
+
+      // Mark has the most to pay, so he is first, and Ana is right under him
+      // without any scrolling.
+      expect(find.text('12 loans'), findsOneWidget);
+      expect(find.text('₱12,000.00 owed'), findsOneWidget);
+      expect(find.text('Ana'), findsOneWidget);
+      expect(find.byType(LoanTile), findsNothing);
     });
 
     testWidgets('with no loans it invites you to lend money', (tester) async {
@@ -682,7 +705,7 @@ void main() {
       expect(find.text('Mark'), findsOneWidget);
       expect(find.text('₱6,000.00 to pay'), findsOneWidget);
       expect(find.text('To 1 person'), findsOneWidget);
-      expect(find.textContaining('Borrowed '), findsOneWidget);
+      expect(find.text('1 loan'), findsOneWidget);
     });
 
     testWidgets('with nothing borrowed it invites you to add it', (
@@ -936,6 +959,305 @@ void main() {
     testWidgets('the payment form fits', (tester) async {
       await pumpSmall(tester, Scaffold(body: LoanPaymentSheet(loan: big)));
       await tester.enterText(amountField, '5,500');
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group("A person's page", () {
+    // Mark has four loans (one typed as "mark " with a space: still Mark),
+    // and Ana has one.
+    final loans = [
+      LoanWithPayments(loan('a', 'Mark', 1000000), [payment('a', 400000)]),
+      LoanWithPayments(loan('b', 'Mark', 200000), [payment('b', 200000)]),
+      LoanWithPayments(
+        loan('c', 'Mark', 70000).copyWith(dueOn: DateTime(2020, 1, 1)),
+        const [],
+      ),
+      LoanWithPayments(loan('d', 'mark ', 50000), const []),
+      LoanWithPayments(loan('z', 'Ana', 10000), const []),
+    ];
+
+    Future<void> pumpPerson(
+      WidgetTester tester, {
+      LoanDirection side = LoanDirection.lent,
+      String key = 'mark',
+      List<LoanWithPayments>? all,
+    }) => pump(
+      tester,
+      PersonLoansScreen(side: side, personKey: key),
+      loans: all ?? loans,
+    );
+
+    testWidgets('has only that person, unpaid first, paid back tucked away', (
+      tester,
+    ) async {
+      await pumpPerson(tester);
+
+      expect(find.text('Mark'), findsOneWidget);
+      expect(find.text('Ana'), findsNothing);
+      // 6,000 + 700 + 500 is still to be paid, over four loans.
+      expect(find.text('Owed to you'), findsOneWidget);
+      expect(find.text('₱7,200.00'), findsOneWidget);
+      expect(find.text('4 loans · 1 overdue'), findsOneWidget);
+
+      expect(find.text('Unpaid (3)'), findsOneWidget);
+      expect(find.text('Paid back (1)'), findsOneWidget);
+      expect(find.byType(LoanTile), findsNWidgets(3));
+      expect(find.text('Partly paid'), findsOneWidget);
+      expect(find.text('Not paid yet'), findsOneWidget);
+      expect(find.text('Overdue'), findsOneWidget);
+      expect(find.textContaining('was due'), findsOneWidget);
+      // Only the partly paid loan shows how much has come back.
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      // The paid back loan is hidden until you open its heading.
+      expect(find.text('Paid back'), findsNothing);
+
+      await tester.tap(find.text('Paid back (1)'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(LoanTile), findsNWidgets(4));
+      expect(find.text('Paid back'), findsOneWidget);
+    });
+
+    testWidgets('when everything is paid, the paid back loans start open', (
+      tester,
+    ) async {
+      await pumpPerson(
+        tester,
+        all: [
+          LoanWithPayments(loan('a', 'Mark', 500000), [payment('a', 500000)]),
+        ],
+      );
+
+      expect(find.textContaining('Unpaid'), findsNothing);
+      expect(find.text('Paid back (1)'), findsOneWidget);
+      expect(find.byType(LoanTile), findsOneWidget);
+      expect(find.text('All paid back'), findsOneWidget);
+    });
+
+    testWidgets('the "You owe" side only shows what you borrowed', (
+      tester,
+    ) async {
+      await pumpPerson(
+        tester,
+        side: LoanDirection.borrowed,
+        all: [
+          LoanWithPayments(borrowed(), [payment('m', 400000)]),
+          // Money you lent the same person is on the other side.
+          LoanWithPayments(loan('x', 'Mark', 5000), const []),
+        ],
+      );
+
+      expect(find.text('You owe'), findsOneWidget);
+      expect(find.byType(LoanTile), findsOneWidget);
+      expect(find.textContaining('Borrowed '), findsOneWidget);
+      expect(find.byTooltip('Add borrowed money'), findsOneWidget);
+    });
+
+    testWidgets('someone with no loans here says so', (tester) async {
+      await pumpPerson(tester, key: 'nobody');
+
+      expect(find.text('No loans with this person here.'), findsOneWidget);
+      expect(find.text('Back to Loans'), findsOneWidget);
+    });
+
+    testWidgets('the plus button starts a loan with their name filled in', (
+      tester,
+    ) async {
+      await pumpPerson(tester);
+
+      await tester.tap(find.byTooltip('Lend money'));
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.widget<TextFormField>(personField).controller!.text,
+        'Mark',
+      );
+    });
+  });
+
+  group('Opening a person', () {
+    final loans = [
+      LoanWithPayments(loan('a', 'Mark', 1000000), const []),
+      LoanWithPayments(loan('b', 'Mark', 200000), const []),
+      LoanWithPayments(loan('z', 'Ana', 10000), const []),
+      LoanWithPayments(loan('s', 'Mark / Ana', 30000), const []),
+      LoanWithPayments(borrowed(), const []),
+    ];
+
+    /// The real Loans routes, placed under [parent] the way the app places
+    /// them under Home ('/') and More ('/more').
+    GoRouter routerAt(
+      String start, {
+      String parent = '/',
+      String prefix = '',
+    }) => GoRouter(
+      initialLocation: start,
+      routes: [
+        GoRoute(
+          path: parent,
+          builder: (context, state) => const SizedBox.shrink(),
+          routes: [loansRoute(namePrefix: prefix)],
+        ),
+      ],
+    );
+
+    String where(GoRouter router) =>
+        router.routerDelegate.currentConfiguration.uri.path;
+
+    Future<void> pumpRouter(WidgetTester tester, GoRouter router) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      fake = FakeLoansNotifier(loans);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            loansProvider.overrideWith(() => fake),
+            accountsProvider.overrideWith(FakeAccounts.new),
+            accountBalancesProvider.overrideWith((ref) async => {}),
+          ],
+          child: MaterialApp.router(
+            theme: AppTheme.light(),
+            routerConfig: router,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a person opens their page, a loan opens from there, and Back '
+        'goes back one step at a time', (tester) async {
+      final router = routerAt('/loans');
+      await pumpRouter(tester, router);
+
+      await tester.tap(find.text('Mark'));
+      await tester.pumpAndSettle();
+      expect(where(router), '/loans/person/lent/mark');
+      expect(find.text('Unpaid (2)'), findsOneWidget);
+
+      await tester.tap(find.byType(LoanTile).first);
+      await tester.pumpAndSettle();
+      expect(where(router), startsWith('/loans/person/lent/mark/'));
+      expect(find.text('Still owed'), findsOneWidget);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(where(router), '/loans/person/lent/mark');
+      expect(find.text('Unpaid (2)'), findsOneWidget);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(where(router), '/loans');
+      expect(find.byType(LoanSideSwitch), findsOneWidget);
+    });
+
+    testWidgets('under More it stays under More', (tester) async {
+      final router = routerAt('/more/loans', parent: '/more', prefix: 'more-');
+      await pumpRouter(tester, router);
+
+      await tester.tap(find.text('Mark'));
+      await tester.pumpAndSettle();
+
+      expect(where(router), '/more/loans/person/lent/mark');
+      expect(find.text('Unpaid (2)'), findsOneWidget);
+    });
+
+    testWidgets('a name with spaces and a slash still opens', (tester) async {
+      final router = routerAt('/loans');
+      await pumpRouter(tester, router);
+
+      await tester.tap(find.text('Mark / Ana'));
+      await tester.pumpAndSettle();
+
+      expect(where(router), startsWith('/loans/person/lent/'));
+      expect(find.text('Mark / Ana'), findsOneWidget);
+      expect(find.byType(LoanTile), findsOneWidget);
+    });
+
+    testWidgets('the side is in the address, so a refresh keeps it', (
+      tester,
+    ) async {
+      await pumpRouter(tester, routerAt('/loans/person/borrowed/mark'));
+
+      expect(find.text('You owe'), findsOneWidget);
+      expect(find.byType(LoanTile), findsOneWidget);
+      expect(find.textContaining('Borrowed '), findsOneWidget);
+    });
+
+    testWidgets('a wrong side in the address falls back to owed to you', (
+      tester,
+    ) async {
+      await pumpRouter(tester, routerAt('/loans/person/oops/mark'));
+
+      expect(find.text('Owed to you'), findsOneWidget);
+      expect(find.byType(LoanTile), findsNWidgets(2));
+    });
+  });
+
+  group("A person's page on a 320x568 phone with text twice as big", () {
+    const name = 'Alexandra Montgomery';
+    final loans = [
+      for (var i = 0; i < 6; i++)
+        LoanWithPayments(
+          loan(
+            'l$i',
+            name,
+            987654321,
+            direction: LoanDirection.borrowed,
+            accountId: 'gotyme',
+          ),
+          [if (i.isEven) payment('l$i', 12345678)],
+        ),
+      LoanWithPayments(
+        loan('p', name, 100000, direction: LoanDirection.borrowed),
+        [payment('p', 100000)],
+      ),
+      LoanWithPayments(
+        loan(
+          'o',
+          name,
+          5000000,
+          direction: LoanDirection.borrowed,
+        ).copyWith(dueOn: DateTime(2020, 1, 1)),
+        const [],
+      ),
+    ];
+
+    /// Flutter fails a test on any overflow, so these only have to open.
+    Future<void> pumpSmall(WidgetTester tester, Widget home) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pump(tester, home, loans: loans);
+      tester.view.physicalSize = const Size(320, 568);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('the list row fits, with a long name and a big total', (
+      tester,
+    ) async {
+      await pumpSmall(tester, const LoansScreen());
+      await showYouOwe(tester);
+
+      expect(find.text('8 loans · 1 overdue'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the page fits, and so do its paid back loans', (tester) async {
+      await pumpSmall(
+        tester,
+        const PersonLoansScreen(
+          side: LoanDirection.borrowed,
+          personKey: 'alexandra montgomery',
+        ),
+      );
+      expect(tester.takeException(), isNull);
+
+      final paidBack = find.textContaining('Paid back (');
+      await tester.scrollUntilVisible(paidBack, 300);
+      await tester.tap(paidBack);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     });

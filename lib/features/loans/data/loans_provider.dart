@@ -34,6 +34,23 @@ final loanByIdProvider = Provider.family<AsyncValue<LoanWithPayments?>, String>(
       .whenData((all) => all.where((l) => l.loan.id == id).firstOrNull),
 );
 
+/// One person's loans going one way, or null if there are none (for example
+/// the last one was just deleted). [key] is the person's [personKey].
+final personLoansProvider =
+    Provider.family<
+      AsyncValue<PersonLoans?>,
+      ({LoanDirection side, String key})
+    >(
+      (ref, who) => ref
+          .watch(loansProvider)
+          .whenData(
+            (all) => groupByPerson(
+              all,
+              who.side,
+            ).where((g) => g.key == who.key).firstOrNull,
+          ),
+    );
+
 class LoansNotifier extends AsyncNotifier<List<LoanWithPayments>> {
   LoansRepository get _repo => ref.read(loansRepositoryProvider);
 

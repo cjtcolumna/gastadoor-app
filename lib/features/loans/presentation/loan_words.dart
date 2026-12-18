@@ -28,6 +28,13 @@ extension LoanWords on LoanDirection {
     LoanDirection.borrowed => colors.expense,
   };
 
+  /// The app's green for money owed to you, red for money you owe. Used for a
+  /// person's name circle and total.
+  Color accent(BuildContext context) => switch (this) {
+    LoanDirection.lent => Theme.of(context).colorScheme.primary,
+    LoanDirection.borrowed => context.appColors.expense,
+  };
+
   /// The pale version of [color], for fills.
   Color softColor(AppColors colors) => switch (this) {
     LoanDirection.lent => colors.incomeSoft,

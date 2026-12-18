@@ -13,11 +13,13 @@ import 'loan_fields.dart';
 import 'loan_words.dart';
 
 /// Opens the form for a new loan going [direction] (lend or borrow), or to
-/// edit [existing] (who, due date, note).
+/// edit [existing] (who, due date, note). For a new loan, [person] fills in
+/// the name box.
 Future<void> showLoanFormSheet(
   BuildContext context, {
   Loan? existing,
   LoanDirection direction = LoanDirection.lent,
+  String? person,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -25,7 +27,8 @@ Future<void> showLoanFormSheet(
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
-    builder: (_) => LoanFormSheet(existing: existing, direction: direction),
+    builder: (_) =>
+        LoanFormSheet(existing: existing, direction: direction, person: person),
   );
 }
 
@@ -34,7 +37,11 @@ class LoanFormSheet extends ConsumerStatefulWidget {
     super.key,
     this.existing,
     this.direction = LoanDirection.lent,
+    this.person,
   });
+
+  /// A name to start with, for a new loan. Ignored when editing.
+  final String? person;
 
   /// The loan being edited, or null for a new one.
   final Loan? existing;
@@ -50,7 +57,7 @@ class LoanFormSheet extends ConsumerStatefulWidget {
 class _LoanFormSheetState extends ConsumerState<LoanFormSheet> {
   final _formKey = GlobalKey<FormState>();
   late final _personController = TextEditingController(
-    text: widget.existing?.person,
+    text: widget.existing?.person ?? widget.person,
   );
   late final _amountController = TextEditingController();
   late final _noteController = TextEditingController(
